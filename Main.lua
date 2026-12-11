@@ -1481,14 +1481,16 @@ end
 -- 5. BLOX FRUITS ENGINE CORE (TỌA ĐỘ CHUẨN, PORTAL TELEPORT & PARTTELE TWEEN)
 -- ============================================================================
 local BF = {
-    FishSoldCount   = 0,
-    CurrentTween    = nil,
-    IsTweening      = false,
-    ActivePartTele  = nil,
-    LastEntranceTry = 0,
-    LastBusoTry     = 0,
-    LastKenTry      = 0,
-    LastQuestTry    = 0,
+    FishSoldCount    = 0,
+    CurrentTween     = nil,
+    IsTweening       = false,
+    ActivePartTele   = nil,
+    LastEntranceTry  = 0,
+    LastBusoTry      = 0,
+    LastKenTry       = 0,
+    LastQuestTry     = 0,
+    HadActiveQuest   = false,
+    LastLoggedTarget = "",
 }
 _G.BF_Engine = BF
 
@@ -1748,29 +1750,61 @@ end
 function BF.EnsureLevelQuest(q)
     if FeatureStates["AutoQuestBypass"] then return false end
     local hasAny, isMatch = BF.HasMatchingQuest(q)
+
+    -- Khi đã nhận nhiệm vụ khớp -> đánh dấu đang làm nhiệm vụ & TỰ ĐỘNG TẮT AutoQuest
+    if hasAny and isMatch then
+        BF.HadActiveQuest = true
+        if FeatureStates["AutoQuest"] then
+            setFeatureState("AutoQuest", false, true)
+            if _G.Spooky_Log then
+                _G.Spooky_Log("[QUEST] Da nhan NV -> Tu dong tat Auto Quest")
+            end
+        end
+        return false
+    end
+
+    -- Khi vừa xong nhiệm vụ (HadActiveQuest == true mà bảng Quest biến mất) -> TỰ ĐỘNG BẬT AutoQuest để nhận NV mới
+    if not hasAny and BF.HadActiveQuest then
+        BF.HadActiveQuest = false
+        if not FeatureStates["AutoQuest"] then
+            setFeatureState("AutoQuest", true, true)
+            if _G.Spooky_Log then
+                _G.Spooky_Log("[QUEST] Xong NV -> Tu dong bat Auto Quest")
+            end
+        end
+    end
+
+    -- Nếu đang dính nhiệm vụ cũ lệch cấp -> tự bật AutoQuest để hủy và nhận lại đúng cấp
     if hasAny and not isMatch then
+        BF.HadActiveQuest = false
+        if not FeatureStates["AutoQuest"] then
+            setFeatureState("AutoQuest", true, true)
+        end
         if tick() - BF.LastQuestTry >= 0.8 then
             BF.LastQuestTry = tick()
             BF.InvokeCommF("AbandonQuest")
         end
         return true
     end
-    if not hasAny then
-        local _, hrp = BF.GetChar()
-        if hrp and (hrp.Position - q.qPos.Position).Magnitude > 16 then
-            BF.TweenTo(q.qPos)
-        else
-            if tick() - BF.LastQuestTry >= 0.65 then
-                BF.LastQuestTry = tick()
-                BF.InvokeCommF("StartQuest", q.quest, q.lvl)
-                if _G.Spooky_Log then
-                    _G.Spooky_Log(string.format("[QUEST] Nhan NV: %s (%s)", tostring(q.quest), tostring(q.mob)))
-                end
+
+    -- Chỉ đi nhận nhiệm vụ khi AutoQuest đang BẬT
+    if not FeatureStates["AutoQuest"] then
+        return false
+    end
+
+    local _, hrp = BF.GetChar()
+    if hrp and (hrp.Position - q.qPos.Position).Magnitude > 16 then
+        BF.TweenTo(q.qPos)
+    else
+        if tick() - BF.LastQuestTry >= 0.65 then
+            BF.LastQuestTry = tick()
+            BF.InvokeCommF("StartQuest", q.quest, q.lvl)
+            if _G.Spooky_Log then
+                _G.Spooky_Log(string.format("[QUEST] Nhan NV: %s (%s)", tostring(q.quest), tostring(q.mob)))
             end
         end
-        return true
     end
-    return false
+    return true
 end
 
 function BF.AttackTarget(enemyModel, extraTargets)
@@ -1932,18 +1966,49 @@ local QuestDatabase = {
     { min = 2550, max = 9999, sea = 3, quest = "TikiQuest1",         lvl = 1, mob = "Isle Outlaw",         islPos = CFrame.new(-16218.683, 9.086, 445.618),   qPos = CFrame.new(-16547, 61, -173),   fPos = CFrame.new(-16442, 116, -264) },
 }
 
-function BF.GetCurrentQuestData()
+function BF.GetPlayerLevel()
+    local lv = 0
     local data = LocalPlayer:FindFirstChild("Data")
-    local lv = (data and data:FindFirstChild("Level") and data.Level.Value) or 1
-    local sea = BF.GetSea()
-    local chosen = QuestDatabase[1]
-    for _, q in ipairs(QuestDatabase) do
-        if q.sea == sea and lv >= q.min and lv <= q.max then
-            chosen = q
-            break
+    if data and data:FindFirstChild("Level") then
+        lv = tonumber(data.Level.Value) or 0
+    end
+    if lv <= 0 then
+        local ls = LocalPlayer:FindFirstChild("leaderstats")
+        if ls and ls:FindFirstChild("Level") then
+            lv = tonumber(ls.Level.Value) or 0
         end
     end
-    return chosen
+    return lv
+end
+
+function BF.GetCurrentQuestData()
+    local lv = BF.GetPlayerLevel()
+    if lv <= 0 then lv = 1 end
+    local sea = BF.GetSea()
+
+    local exactMatch = nil
+    local highestBelowOrEqual = nil
+    local lowestInSea = nil
+
+    for _, q in ipairs(QuestDatabase) do
+        if q.sea == sea then
+            if not lowestInSea or q.min < lowestInSea.min then
+                lowestInSea = q
+            end
+            if lv >= q.min and lv <= q.max then
+                exactMatch = q
+                break
+            end
+            if q.min <= lv then
+                if not highestBelowOrEqual or q.min > highestBelowOrEqual.min then
+                    highestBelowOrEqual = q
+                end
+            end
+        end
+    end
+
+    -- Nếu Lv cao hơn giới hạn của Sea hiện tại (vd: Lv 2800 ở Sea 1 hoặc Sea 2) -> chọn bãi cấp cao nhất của Sea đó
+    return exactMatch or highestBelowOrEqual or lowestInSea or QuestDatabase[1]
 end
 
 -- ============================================================================
@@ -2035,18 +2100,13 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
         return
     end
 
-    -- 1. Nhận Quest nếu bật AutoQuest
-    if FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
-        local questUI = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
-        if not (questUI and questUI.Visible) then
+    -- 1. Quản lý AutoQuest (nhận xong tự tắt, xong nhiệm vụ tự bật nhận lại rồi tắt)
+    if not FeatureStates["AutoQuestBypass"] then
+        local questStub = { quest = questName, lvl = questLvl, mob = farmState.Mobs[1], stem = "", qPos = questNPC }
+        if BF.EnsureLevelQuest(questStub) then
             farmState.LockedTarget = nil
             farmState.ClusterAnchor = nil
-            if (hrp.Position - questNPC.Position).Magnitude > 15 then
-                BF.TweenTo(questNPC)
-                return
-            else
-                BF.InvokeCommF("StartQuest", questName, questLvl)
-            end
+            return
         end
     end
 
@@ -2287,8 +2347,19 @@ do
     local y = 6
     y = UI.buildCardSection(FarmPage, "[1] Auto Farm Core", y, {
         { key = "AutoFarmLevel",       label = "Auto Farm Level", cb = function(state)
-            if state and not FeatureStates["AutoQuestBypass"] then
-                setFeatureState("AutoQuest", true)
+            if state then
+                BF.HadActiveQuest = false
+                BF.LastLoggedTarget = ""
+                if not FeatureStates["AutoQuestBypass"] then
+                    local q = BF.GetCurrentQuestData()
+                    local hasAny, isMatch = BF.HasMatchingQuest(q)
+                    if not (hasAny and isMatch) then
+                        setFeatureState("AutoQuest", true, true)
+                    else
+                        BF.HadActiveQuest = true
+                        setFeatureState("AutoQuest", false, true)
+                    end
+                end
             end
         end },
         { key = "AutoQuest",           label = "Auto Quest" },
@@ -2946,14 +3017,22 @@ do
 
                 -- [1] AUTO FARM LEVEL / BONE / KATA / QUEST / NEAREST / BOSS
                 if FeatureStates["AutoFarmLevel"] then
-                    if not FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
-                        setFeatureState("AutoQuest", true, true)
-                    end
+                    local lv = BF.GetPlayerLevel()
+                    if lv <= 0 then return end -- Đợi dữ liệu Level load xong trước khi tìm đảo
+
                     local q = BF.GetCurrentQuestData()
+                    local tagKey = tostring(lv) .. "_" .. tostring(q.quest) .. "_" .. tostring(q.lvl)
+                    if BF.LastLoggedTarget ~= tagKey then
+                        BF.LastLoggedTarget = tagKey
+                        if _G.Spooky_Log then
+                            _G.Spooky_Log(string.format("[FARM LV] Lv.%d (Sea %d) -> %s", lv, BF.GetSea(), tostring(q.mob)))
+                        end
+                    end
+
                     local _, hrp = BF.GetChar()
 
                     if BF.EnsureLevelQuest(q) then
-                        -- Đang tự động di chuyển tới NPC nhận nhiệm vụ hoặc hủy nhiệm vụ cũ lệch cấp
+                        -- Đang tự động di chuyển tới NPC nhận nhiệm vụ (nhận xong sẽ tự tắt AutoQuest)
                     else
                         local targetMob = nil
                         local bestDist = math.huge
@@ -3022,6 +3101,12 @@ do
                                 break
                             end
                         end
+                    end
+                elseif FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
+                    local lv = BF.GetPlayerLevel()
+                    if lv > 0 then
+                        local q = BF.GetCurrentQuestData()
+                        BF.EnsureLevelQuest(q)
                     end
                 end
 
