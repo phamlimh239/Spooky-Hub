@@ -1,3 +1,4 @@
+-- Build: Spooky Hub v1.7.1 | Repository: phamlimh239/Spooky_BloxFruits_Hub
 -- Open Source UI Framework (Cleaned from Project Spooky by Darling)
 
 local Players          = game:GetService("Players")
@@ -1600,6 +1601,7 @@ local StudioConfig = {
     Weapon      = "Melee",
     MoveSpeed   = 280,
     HoverHeight = 25,
+    AttackRange = 85,
     JumpPower   = 50,
     WalkSpeed   = 16,
     FlySpeed    = 60,
@@ -1651,7 +1653,7 @@ local function tweenToCFrame(targetCFrame, stopConditionFn)
 end
 
 -- ==========================================
--- DỮ LIỆU SEA, NHIỆM VỤ & TỌA ĐỘ ĐẢO (SEA 1 - 2 - 3)
+-- DỮ LIỆU SEA, NHIỆM VỤ (MAX 2800) & TỌA ĐỘ ĐẢO
 -- ==========================================
 local CurrentSea = 1
 if game.PlaceId == 4442272183 then
@@ -1730,43 +1732,49 @@ local QuestDatabase = {
         { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, qPos = CFrame.new(-3054, 235, -10142),mPos = CFrame.new(-3352, 285, -10534) },
     },
     [3] = {
-        { min = 1500, max = 1524, mob = "Pirate Millionaire",   qName = "PiratePortQuest",     qLv = 1, qPos = CFrame.new(-290, 42, 5581),    mPos = CFrame.new(-245, 47, 5584) },
-        { min = 1525, max = 1574, mob = "Pistol Billionaire",   qName = "PiratePortQuest",     qLv = 2, qPos = CFrame.new(-290, 42, 5581),    mPos = CFrame.new(-187, 86, 6013) },
-        { min = 1575, max = 1599, mob = "Dragon Crew Warrior",  qName = "AmazonQuest",         qLv = 1, qPos = CFrame.new(5832, 51, -1101),   mPos = CFrame.new(6141, 51, -1340) },
-        { min = 1600, max = 1624, mob = "Dragon Crew Archer",   qName = "AmazonQuest",         qLv = 2, qPos = CFrame.new(5832, 51, -1101),   mPos = CFrame.new(6616, 441, 446) },
-        { min = 1625, max = 1649, mob = "Female Islander",      qName = "AmazonQuest2",        qLv = 1, qPos = CFrame.new(5446, 601, 749),    mPos = CFrame.new(4685, 735, 815) },
-        { min = 1650, max = 1699, mob = "Giant Islander",       qName = "AmazonQuest2",        qLv = 2, qPos = CFrame.new(5446, 601, 749),    mPos = CFrame.new(4729, 590, -36) },
-        { min = 1700, max = 1724, mob = "Marine Commodore",     qName = "MarineTreeIsland",    qLv = 1, qPos = CFrame.new(2180, 27, -6741),   mPos = CFrame.new(2286, 73, -7159) },
-        { min = 1725, max = 1774, mob = "Marine Rear Admiral",  qName = "MarineTreeIsland",    qLv = 2, qPos = CFrame.new(2180, 27, -6741),   mPos = CFrame.new(3656, 160, -7001) },
-        { min = 1775, max = 1799, mob = "Fishman Raider",       qName = "DeepForestIsland3",   qLv = 1, qPos = CFrame.new(-10581, 330, -8761),mPos = CFrame.new(-10407, 331, -8368) },
-        { min = 1800, max = 1824, mob = "Fishman Captain",      qName = "DeepForestIsland3",   qLv = 2, qPos = CFrame.new(-10581, 330, -8761),mPos = CFrame.new(-10994, 332, -8940) },
-        { min = 1825, max = 1849, mob = "Forest Pirate",        qName = "DeepForestIsland",    qLv = 1, qPos = CFrame.new(-13234, 331, -7625),mPos = CFrame.new(-13274, 332, -7769) },
-        { min = 1850, max = 1899, mob = "Mythological Pirate",  qName = "DeepForestIsland",    qLv = 2, qPos = CFrame.new(-13234, 331, -7625),mPos = CFrame.new(-13680, 501, -6991) },
-        { min = 1900, max = 1924, mob = "Jungle Pirate",        qName = "DeepForestIsland2",   qLv = 1, qPos = CFrame.new(-12680, 389, -9902),mPos = CFrame.new(-12256, 331, -10485) },
-        { min = 1925, max = 1974, mob = "Musketeer Pirate",     qName = "DeepForestIsland2",   qLv = 2, qPos = CFrame.new(-12680, 389, -9902),mPos = CFrame.new(-13457, 391, -9859) },
-        { min = 1975, max = 1999, mob = "Reborn Skeleton",      qName = "HauntedQuest1",       qLv = 1, qPos = CFrame.new(-9479, 141, 5566),  mPos = CFrame.new(-8763, 165, 6159) },
-        { min = 2000, max = 2024, mob = "Living Zombie",        qName = "HauntedQuest1",       qLv = 2, qPos = CFrame.new(-9479, 141, 5566),  mPos = CFrame.new(-10144, 138, 5838) },
-        { min = 2025, max = 2049, mob = "Demonic Soul",         qName = "HauntedQuest2",       qLv = 1, qPos = CFrame.new(-9516, 172, 6078),  mPos = CFrame.new(-9505, 172, 6158) },
-        { min = 2050, max = 2074, mob = "Posessed Mummy",      qName = "HauntedQuest2",       qLv = 2, qPos = CFrame.new(-9516, 172, 6078),  mPos = CFrame.new(-9582, 6, 6205) },
-        { min = 2075, max = 2099, mob = "Peanut Scout",         qName = "NutsIslandQuest",     qLv = 1, qPos = CFrame.new(-2104, 38, -10194), mPos = CFrame.new(-2143, 47, -10029) },
-        { min = 2100, max = 2124, mob = "Peanut President",     qName = "NutsIslandQuest",     qLv = 2, qPos = CFrame.new(-2104, 38, -10194), mPos = CFrame.new(-1859, 38, -10422) },
-        { min = 2125, max = 2149, mob = "Ice Cream Chef",       qName = "IceCreamIslandQuest", qLv = 1, qPos = CFrame.new(-820, 65, -10965),  mPos = CFrame.new(-872, 65, -10919) },
-        { min = 2150, max = 2199, mob = "Ice Cream Commander",  qName = "IceCreamIslandQuest", qLv = 2, qPos = CFrame.new(-820, 65, -10965),  mPos = CFrame.new(-558, 112, -11290) },
-        { min = 2200, max = 2224, mob = "Cookie Crafter",       qName = "CakeQuest1",          qLv = 1, qPos = CFrame.new(-2021, 37, -12028), mPos = CFrame.new(-2374, 37, -12125) },
-        { min = 2225, max = 2249, mob = "Cake Guard",           qName = "CakeQuest1",          qLv = 2, qPos = CFrame.new(-2021, 37, -12028), mPos = CFrame.new(-1598, 43, -12244) },
-        { min = 2250, max = 2274, mob = "Baking Staff",         qName = "CakeQuest2",          qLv = 1, qPos = CFrame.new(-1927, 37, -12842), mPos = CFrame.new(-1887, 77, -12998) },
-        { min = 2275, max = 2299, mob = "Head Baker",           qName = "CakeQuest2",          qLv = 2, qPos = CFrame.new(-1927, 37, -12842), mPos = CFrame.new(-2216, 82, -12860) },
-        { min = 2300, max = 2324, mob = "Cocoa Warrior",        qName = "ChocQuest1",          qLv = 1, qPos = CFrame.new(233, 29, -12201),   mPos = CFrame.new(-21, 80, -12352) },
-        { min = 2325, max = 2349, mob = "Chocolate Bar Battler",qName = "ChocQuest1",          qLv = 2, qPos = CFrame.new(233, 29, -12201),   mPos = CFrame.new(582, 77, -12463) },
-        { min = 2350, max = 2374, mob = "Sweet Thief",          qName = "ChocQuest2",          qLv = 1, qPos = CFrame.new(150, 30, -12774),   mPos = CFrame.new(165, 76, -12600) },
-        { min = 2375, max = 2399, mob = "Candy Rebel",          qName = "ChocQuest2",          qLv = 2, qPos = CFrame.new(150, 30, -12774),   mPos = CFrame.new(134, 77, -12876) },
-        { min = 2400, max = 2424, mob = "Candy Pirate",         qName = "CandyQuest1",         qLv = 1, qPos = CFrame.new(-1150, 20, -14446), mPos = CFrame.new(-1310, 26, -14562) },
-        { min = 2425, max = 2449, mob = "Snow Demon",           qName = "CandyQuest1",         qLv = 2, qPos = CFrame.new(-1150, 20, -14446), mPos = CFrame.new(-880, 71, -14538) },
-        { min = 2450, max = 2474, mob = "Isle Outlaw",          qName = "TikiQuest1",          qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16442, 116, -264) },
-        { min = 2475, max = 2499, mob = "Island Boy",           qName = "TikiQuest1",          qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16901, 84, -192) },
-        { min = 2500, max = 2524, mob = "Sun-kissed Warrior",   qName = "TikiQuest2",          qLv = 1, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16347, 64, 984) },
-        { min = 2525, max = 2549, mob = "Isle Champion",        qName = "TikiQuest2",          qLv = 2, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16341, 88, 1127) },
-        { min = 2550, max = 9999, mob = "Serpent Hunter",       qName = "TikiQuest3",          qLv = 1, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16521, 106, 1488) },
+        { min = 1500, max = 1524, mob = "Pirate Millionaire",    qName = "PiratePortQuest",     qLv = 1, qPos = CFrame.new(-290, 42, 5581),    mPos = CFrame.new(-245, 47, 5584) },
+        { min = 1525, max = 1574, mob = "Pistol Billionaire",    qName = "PiratePortQuest",     qLv = 2, qPos = CFrame.new(-290, 42, 5581),    mPos = CFrame.new(-187, 86, 6013) },
+        { min = 1575, max = 1599, mob = "Dragon Crew Warrior",   qName = "AmazonQuest",         qLv = 1, qPos = CFrame.new(5832, 51, -1101),   mPos = CFrame.new(6141, 51, -1340) },
+        { min = 1600, max = 1624, mob = "Dragon Crew Archer",    qName = "AmazonQuest",         qLv = 2, qPos = CFrame.new(5832, 51, -1101),   mPos = CFrame.new(6616, 441, 446) },
+        { min = 1625, max = 1649, mob = "Hydra Enforcer",        qName = "AmazonQuest2",        qLv = 1, qPos = CFrame.new(5446, 601, 749),    mPos = CFrame.new(4685, 735, 815) },
+        { min = 1650, max = 1699, mob = "Venomous Assailant",    qName = "AmazonQuest2",        qLv = 2, qPos = CFrame.new(5446, 601, 749),    mPos = CFrame.new(4729, 590, -36) },
+        { min = 1700, max = 1724, mob = "Marine Commodore",      qName = "MarineTreeIsland",    qLv = 1, qPos = CFrame.new(2180, 27, -6741),   mPos = CFrame.new(2286, 73, -7159) },
+        { min = 1725, max = 1774, mob = "Marine Rear Admiral",   qName = "MarineTreeIsland",    qLv = 2, qPos = CFrame.new(2180, 27, -6741),   mPos = CFrame.new(3656, 160, -7001) },
+        { min = 1775, max = 1799, mob = "Fishman Raider",        qName = "DeepForestIsland3",   qLv = 1, qPos = CFrame.new(-10581, 330, -8761),mPos = CFrame.new(-10407, 331, -8368) },
+        { min = 1800, max = 1824, mob = "Fishman Captain",       qName = "DeepForestIsland3",   qLv = 2, qPos = CFrame.new(-10581, 330, -8761),mPos = CFrame.new(-10994, 332, -8940) },
+        { min = 1825, max = 1849, mob = "Forest Pirate",         qName = "DeepForestIsland",    qLv = 1, qPos = CFrame.new(-13234, 331, -7625),mPos = CFrame.new(-13274, 332, -7769) },
+        { min = 1850, max = 1899, mob = "Mythological Pirate",   qName = "DeepForestIsland",    qLv = 2, qPos = CFrame.new(-13234, 331, -7625),mPos = CFrame.new(-13680, 501, -6991) },
+        { min = 1900, max = 1924, mob = "Jungle Pirate",         qName = "DeepForestIsland2",   qLv = 1, qPos = CFrame.new(-12680, 389, -9902),mPos = CFrame.new(-12256, 331, -10485) },
+        { min = 1925, max = 1974, mob = "Musketeer Pirate",      qName = "DeepForestIsland2",   qLv = 2, qPos = CFrame.new(-12680, 389, -9902),mPos = CFrame.new(-13457, 391, -9859) },
+        { min = 1975, max = 1999, mob = "Reborn Skeleton",       qName = "HauntedQuest1",       qLv = 1, qPos = CFrame.new(-9479, 141, 5566),  mPos = CFrame.new(-8763, 165, 6159) },
+        { min = 2000, max = 2024, mob = "Living Zombie",         qName = "HauntedQuest1",       qLv = 2, qPos = CFrame.new(-9479, 141, 5566),  mPos = CFrame.new(-10144, 138, 5838) },
+        { min = 2025, max = 2049, mob = "Demonic Soul",          qName = "HauntedQuest2",       qLv = 1, qPos = CFrame.new(-9516, 172, 6078),  mPos = CFrame.new(-9505, 172, 6158) },
+        { min = 2050, max = 2074, mob = "Posessed Mummy",       qName = "HauntedQuest2",       qLv = 2, qPos = CFrame.new(-9516, 172, 6078),  mPos = CFrame.new(-9582, 6, 6205) },
+        { min = 2075, max = 2099, mob = "Peanut Scout",          qName = "NutsIslandQuest",     qLv = 1, qPos = CFrame.new(-2104, 38, -10194), mPos = CFrame.new(-2143, 47, -10029) },
+        { min = 2100, max = 2124, mob = "Peanut President",      qName = "NutsIslandQuest",     qLv = 2, qPos = CFrame.new(-2104, 38, -10194), mPos = CFrame.new(-1859, 38, -10422) },
+        { min = 2125, max = 2149, mob = "Ice Cream Chef",        qName = "IceCreamIslandQuest", qLv = 1, qPos = CFrame.new(-820, 65, -10965),  mPos = CFrame.new(-872, 65, -10919) },
+        { min = 2150, max = 2199, mob = "Ice Cream Commander",   qName = "IceCreamIslandQuest", qLv = 2, qPos = CFrame.new(-820, 65, -10965),  mPos = CFrame.new(-558, 112, -11290) },
+        { min = 2200, max = 2224, mob = "Cookie Crafter",        qName = "CakeQuest1",          qLv = 1, qPos = CFrame.new(-2021, 37, -12028), mPos = CFrame.new(-2374, 37, -12125) },
+        { min = 2225, max = 2249, mob = "Cake Guard",            qName = "CakeQuest1",          qLv = 2, qPos = CFrame.new(-2021, 37, -12028), mPos = CFrame.new(-1598, 43, -12244) },
+        { min = 2250, max = 2274, mob = "Baking Staff",          qName = "CakeQuest2",          qLv = 1, qPos = CFrame.new(-1927, 37, -12842), mPos = CFrame.new(-1887, 77, -12998) },
+        { min = 2275, max = 2299, mob = "Head Baker",            qName = "CakeQuest2",          qLv = 2, qPos = CFrame.new(-1927, 37, -12842), mPos = CFrame.new(-2216, 82, -12860) },
+        { min = 2300, max = 2324, mob = "Cocoa Warrior",         qName = "ChocQuest1",          qLv = 1, qPos = CFrame.new(233, 29, -12201),   mPos = CFrame.new(-21, 80, -12352) },
+        { min = 2325, max = 2349, mob = "Chocolate Bar Battler", qName = "ChocQuest1",          qLv = 2, qPos = CFrame.new(233, 29, -12201),   mPos = CFrame.new(582, 77, -12463) },
+        { min = 2350, max = 2374, mob = "Sweet Thief",           qName = "ChocQuest2",          qLv = 1, qPos = CFrame.new(150, 30, -12774),   mPos = CFrame.new(165, 76, -12600) },
+        { min = 2375, max = 2399, mob = "Candy Rebel",           qName = "ChocQuest2",          qLv = 2, qPos = CFrame.new(150, 30, -12774),   mPos = CFrame.new(134, 77, -12876) },
+        { min = 2400, max = 2424, mob = "Candy Pirate",          qName = "CandyQuest1",         qLv = 1, qPos = CFrame.new(-1150, 20, -14446), mPos = CFrame.new(-1310, 26, -14562) },
+        { min = 2425, max = 2449, mob = "Snow Demon",            qName = "CandyQuest1",         qLv = 2, qPos = CFrame.new(-1150, 20, -14446), mPos = CFrame.new(-880, 71, -14538) },
+        { min = 2450, max = 2474, mob = "Isle Outlaw",           qName = "TikiQuest1",          qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16442, 116, -264) },
+        { min = 2475, max = 2499, mob = "Island Boy",            qName = "TikiQuest1",          qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16901, 84, -192) },
+        { min = 2500, max = 2524, mob = "Sun-kissed Warrior",    qName = "TikiQuest2",          qLv = 1, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16347, 64, 984) },
+        { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16341, 88, 1127) },
+        { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16521, 106, 1488) },
+        { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16850, 108, 1620) },
+        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
+        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
+        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
+        { min = 2675, max = 2699, mob = "High Disciple",         qName = "SubmergedQuest2",     qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
+        { min = 2700, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
     }
 }
 
@@ -1805,6 +1813,7 @@ local WaypointsBySea = {
         ["Haunted Castle"]    = CFrame.new(-9515, 164, 5786),
         ["Sea of Treats"]     = CFrame.new(-2122, 53, -10185),
         ["Tiki Outpost"]      = CFrame.new(-16547, 61, -173),
+        ["Submerged Island"]  = CFrame.new(-16547, 61, -173),
     }
 }
 
@@ -1886,7 +1895,7 @@ end
 
 -- 4. NoClip (Xuyên vật cản)
 local function updateNoClipLoop()
-    local needNoClip = FeatureStates["NoClip"] or FeatureStates["AutoQuest"] or FeatureStates["AutoCollect"]
+    local needNoClip = FeatureStates["NoClip"] or FeatureStates["AutoQuest"] or FeatureStates["FarmLevel"] or FeatureStates["AutoCollect"]
     if not needNoClip then
         disconnectConnection("NoClip")
         local char = LocalPlayer.Character
@@ -2003,7 +2012,63 @@ local function performAttack(char)
     VirtualUser:Button1Down(Vector2.new(1280, 672))
 end
 
--- 7. Vòng lặp Auto Quest + Auto Farm + Bring Targets + Auto Action + Auto Buff
+-- 7A. Luồng Đánh Nhanh & Đánh Xa Đa Mục Tiêu (Modules.Net)
+local cachedRegisterAttack, cachedRegisterHit = nil, nil
+local function getNetCombatRemotes()
+    if cachedRegisterAttack and cachedRegisterAttack.Parent and cachedRegisterHit and cachedRegisterHit.Parent then
+        return cachedRegisterAttack, cachedRegisterHit
+    end
+    local modules = ReplicatedStorage:FindFirstChild("Modules")
+    local net = modules and modules:FindFirstChild("Net")
+    if net then
+        cachedRegisterAttack = net:FindFirstChild("RE/RegisterAttack")
+        cachedRegisterHit    = net:FindFirstChild("RE/RegisterHit")
+    end
+    return cachedRegisterAttack, cachedRegisterHit
+end
+
+task.spawn(function()
+    while task.wait(0.06) do
+        if not isCurrentSession() then break end
+        if FeatureStates["FastAttack"] then
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local tool = char and char:FindFirstChildOfClass("Tool")
+
+            if hrp and hum and hum.Health > 0 and tool then
+                local enemies = workspace:FindFirstChild("Enemies")
+                local hitTargets = {}
+
+                if enemies then
+                    for _, enemy in ipairs(enemies:GetChildren()) do
+                        local eHrp = enemy:FindFirstChild("HumanoidRootPart")
+                        local eHum = enemy:FindFirstChildOfClass("Humanoid")
+                        if eHrp and eHum and eHum.Health > 0 then
+                            if (hrp.Position - eHrp.Position).Magnitude <= StudioConfig.AttackRange then
+                                eHrp.CanCollide = false
+                                eHrp.Size = Vector3.new(60, 60, 60)
+                                table.insert(hitTargets, { enemy, eHrp })
+                            end
+                        end
+                    end
+                end
+
+                if #hitTargets > 0 then
+                    local regAttack, regHit = getNetCombatRemotes()
+                    if regAttack and regHit then
+                        pcall(function() regAttack:FireServer(0) end)
+                        pcall(function() regHit:FireServer(hitTargets[1][2], hitTargets) end)
+                    else
+                        performAttack(char)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- 7B. Vòng lặp Farm Level (1 - 2800) + Auto Quest + Bring Targets + Auto Action + Auto Buff
 task.spawn(function()
     while task.wait(0.15) do
         if not isCurrentSession() then break end
@@ -2013,18 +2078,20 @@ task.spawn(function()
         local hum = char and char:FindFirstChildOfClass("Humanoid")
 
         if char and hrp and hum and hum.Health > 0 then
-            -- Auto Buff độc lập (tự bật Haki kể cả khi không bật AutoQuest)
+            -- Auto Buff độc lập (tự bật Haki kể cả khi không bật Farm)
             if FeatureStates["AutoBuff"] then
                 triggerBusoHaki(char)
             end
 
-            -- Auto Action độc lập khi không chạy AutoQuest
-            if FeatureStates["AutoAction"] and not FeatureStates["AutoQuest"] then
+            local isFarming = FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"]
+
+            -- Auto Action độc lập khi không bật FarmLevel/AutoQuest và không bật FastAttack
+            if FeatureStates["AutoAction"] and not isFarming and not FeatureStates["FastAttack"] then
                 performAttack(char)
             end
 
-            -- Auto Quest & Farm chính
-            if FeatureStates["AutoQuest"] then
+            -- Farm Level & Auto Quest chính
+            if isFarming then
                 local bv = hrp:FindFirstChild("FarmHoverBV")
                 if not bv then
                     bv = Instance.new("BodyVelocity")
@@ -2035,14 +2102,29 @@ task.spawn(function()
                 end
 
                 local questInfo = getQuestForCurrentLevel()
-                local questGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
-                    and LocalPlayer.PlayerGui.Main:FindFirstChild("Quest")
+                local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
+                local questGui = mainGui and mainGui:FindFirstChild("Quest")
+
+                -- Tự động hủy nhiệm vụ cũ nếu nhân vật đã lên cấp vượt bậc nhiệm vụ hiện tại
+                if questGui and questGui.Visible and FeatureStates["FarmLevel"] then
+                    local container = questGui:FindFirstChild("Container")
+                    local qTitle = container and container:FindFirstChild("QuestTitle")
+                    local titleLbl = qTitle and qTitle:FindFirstChild("Title")
+                    if titleLbl and titleLbl.Text ~= "" and not string.find(titleLbl.Text, questInfo.mob, 1, true) then
+                        stopActiveTween()
+                        pcall(function()
+                            ReplicatedStorage.Remotes.CommF_:InvokeServer("AbandonQuest")
+                        end)
+                        if _G.Spooky_Log then _G.Spooky_Log("New Quest: " .. questInfo.mob) end
+                        task.wait(0.4)
+                    end
+                end
 
                 if questGui and not questGui.Visible then
                     -- Bay tới NPC nhận nhiệm vụ
                     if (hrp.Position - questInfo.qPos.Position).Magnitude > 15 then
                         tweenToCFrame(questInfo.qPos, function()
-                            return not FeatureStates["AutoQuest"]
+                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
                         end)
                     else
                         stopActiveTween()
@@ -2055,20 +2137,31 @@ task.spawn(function()
                     -- Tìm quái theo nhiệm vụ hiện tại
                     equipChosenWeapon(char)
                     local targetMob, shortest = nil, math.huge
+                    local fallbackMob, fallbackDist = nil, math.huge
                     local enemies = workspace:FindFirstChild("Enemies")
 
                     if enemies then
                         for _, mob in ipairs(enemies:GetChildren()) do
                             local mHrp = mob:FindFirstChild("HumanoidRootPart")
                             local mHum = mob:FindFirstChildOfClass("Humanoid")
-                            if mHrp and mHum and mHum.Health > 0 and mob.Name == questInfo.mob then
+                            if mHrp and mHum and mHum.Health > 0 then
                                 local d = (hrp.Position - mHrp.Position).Magnitude
-                                if d < shortest then
-                                    shortest = d
-                                    targetMob = mob
+                                if mob.Name == questInfo.mob then
+                                    if d < shortest then
+                                        shortest = d
+                                        targetMob = mob
+                                    end
+                                elseif d < fallbackDist and d <= 350 then
+                                    fallbackDist = d
+                                    fallbackMob = mob
                                 end
                             end
                         end
+                    end
+
+                    -- Dự phòng: nếu đã đứng ở bãi quái mà chưa thấy quái đúng tên (khu vực mới), đánh quái gần nhất
+                    if not targetMob and (hrp.Position - questInfo.mPos.Position).Magnitude <= 120 then
+                        targetMob = fallbackMob
                     end
 
                     if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
@@ -2082,7 +2175,7 @@ task.spawn(function()
                                 end
                             end)
                             for _, mob in ipairs(enemies:GetChildren()) do
-                                if mob.Name == questInfo.mob then
+                                if mob.Name == targetMob.Name then
                                     local mHrp = mob:FindFirstChild("HumanoidRootPart")
                                     local mHum = mob:FindFirstChildOfClass("Humanoid")
                                     if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 250 then
@@ -2096,17 +2189,18 @@ task.spawn(function()
 
                         local hoverPos = tHrp.CFrame * CFrame.new(0, StudioConfig.HoverHeight, 0) * CFrame.Angles(math.rad(-90), 0, 0)
                         tweenToCFrame(hoverPos, function()
-                            return not FeatureStates["AutoQuest"]
+                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
                         end)
 
-                        if (hrp.Position - hoverPos.Position).Magnitude <= 20 then
+                        -- Nếu không bật FastAttack thì dùng đòn đánh thường khi đã bay tới tầm
+                        if not FeatureStates["FastAttack"] and (hrp.Position - hoverPos.Position).Magnitude <= math.max(20, StudioConfig.AttackRange) then
                             performAttack(char)
                         end
                     else
                         -- Chưa thấy quái spawn thì bay tới tâm bãi quái chờ
                         local waitPos = questInfo.mPos * CFrame.new(0, StudioConfig.HoverHeight, 0)
                         tweenToCFrame(waitPos, function()
-                            return not FeatureStates["AutoQuest"]
+                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
                         end)
                     end
                 end
@@ -2235,7 +2329,7 @@ end
 task.spawn(function()
     while task.wait(0.8) do
         if not isCurrentSession() then break end
-        if FeatureStates["AutoCollect"] and not FeatureStates["AutoQuest"] then
+        if FeatureStates["AutoCollect"] and not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"]) then
             local char = LocalPlayer.Character
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if hrp then
@@ -2370,12 +2464,12 @@ local function createPageBuilder(pageName)
 end
 
 -- ------------------------------------------
--- TAB 1: Main (Combat & Quest)
+-- TAB 1: Main (Combat & Farm Level 2800)
 -- ------------------------------------------
 do
     local mainTab = createPageBuilder("Main_Page")
 
-    mainTab:addCard("Combat & Quest", function(c)
+    mainTab:addCard("Combat & Farm (Lv.1 - 2800)", function(c)
         c:rowFull(function(parent, size, pos)
             return createCycleButton(parent, "Weapon", { "Melee", "Sword", "Fruit" }, 1, size, pos, function(choice)
                 StudioConfig.Weapon = choice
@@ -2384,12 +2478,26 @@ do
 
         c:row2(
             function(parent, size, pos)
-                return createToggleButton(parent, "AutoQuest", "Auto Quest", size, pos, function(state)
+                return createToggleButton(parent, "FarmLevel", "Farm Level", size, pos, function(state)
                     updateNoClipLoop()
-                    if not state then
+                    if not state and not FeatureStates["AutoQuest"] then
                         stopActiveTween()
                     end
                 end)
+            end,
+            function(parent, size, pos)
+                return createToggleButton(parent, "AutoQuest", "Auto Quest", size, pos, function(state)
+                    updateNoClipLoop()
+                    if not state and not FeatureStates["FarmLevel"] then
+                        stopActiveTween()
+                    end
+                end)
+            end
+        )
+
+        c:row2(
+            function(parent, size, pos)
+                return createToggleButton(parent, "FastAttack", "Fast Attack", size, pos, nil)
             end,
             function(parent, size, pos)
                 return createToggleButton(parent, "BringTargets", "Bring Targets", size, pos, nil)
@@ -2406,7 +2514,11 @@ do
         )
     end)
 
-    mainTab:addCard("Movement & Hover", function(c)
+    mainTab:addCard("Attack Range & Movement", function(c)
+        c:slider("Attack Range", 20, 150, StudioConfig.AttackRange, false, 5, "", function(val)
+            StudioConfig.AttackRange = val
+        end)
+
         c:slider("Move Speed", 100, 400, StudioConfig.MoveSpeed, false, 5, "", function(val)
             StudioConfig.MoveSpeed = val
         end)
