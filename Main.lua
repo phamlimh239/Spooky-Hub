@@ -1,12 +1,21 @@
--- Build: Spooky Hub v1.7.1 | Repository: phamlimh239/Spooky_BloxFruits_Hub
--- Open Source UI Framework (Cleaned from Project Spooky by Darling)
+-- ============================================================================
+-- PROJECT SPOOKY : BLOX FRUITS FULL HUB (v1.7 UI)
+-- Built on Spooky UI Framework (Cleaned by Darling)
+-- Features: [1] Auto Farm -> [15] Utilities (All 15 Modules + Auto Sell Fish)
+-- ============================================================================
 
-local Players          = game:GetService("Players")
-local TweenService     = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local RunService       = game:GetService("RunService")
-local HttpService      = game:GetService("HttpService")
-local Lighting         = game:GetService("Lighting")
+local Players             = game:GetService("Players")
+local TweenService        = game:GetService("TweenService")
+local UserInputService    = game:GetService("UserInputService")
+local RunService          = game:GetService("RunService")
+local HttpService         = game:GetService("HttpService")
+local Lighting            = game:GetService("Lighting")
+local ReplicatedStorage   = game:GetService("ReplicatedStorage")
+local TeleportService     = game:GetService("TeleportService")
+local VirtualUser         = game:GetService("VirtualUser")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local CollectionService   = game:GetService("CollectionService")
+local Workspace           = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
@@ -60,31 +69,13 @@ local function registerConnection(conn)
     return conn
 end
 
--- Bảng lưu các kết nối RunService (theo key chức năng hoặc mảng) để dọn dẹp khi đóng UI
-local Connections = {}
-
-local function bindConnection(key, conn)
-    if Connections[key] and Connections[key].Disconnect then
-        pcall(function() Connections[key]:Disconnect() end)
-    end
-    Connections[key] = conn
-    return conn
-end
-
-local function disconnectConnection(key)
-    local conn = Connections[key]
-    if conn and conn.Disconnect then
-        pcall(function() conn:Disconnect() end)
-    end
-    Connections[key] = nil
-end
-
 local function cleanOldGuis(parent)
     if not parent then return end
     local guiNames = {
         "Spooky_GUI",
         "Spooky_LoadingGui",
-        "Spooky_MobileToggle"
+        "Spooky_MobileToggle",
+        "Spooky_ESP_Folder"
     }
     for _, name in ipairs(guiNames) do
         local g = parent:FindFirstChild(name)
@@ -94,11 +85,12 @@ end
 cleanOldGuis(TargetParent)
 if PlayerGui and PlayerGui ~= TargetParent then cleanOldGuis(PlayerGui) end
 
--- ==========================================
+-- ============================================================================
 -- 1. MÀN HÌNH LOADING KHỞI ĐỘNG
--- ==========================================
+-- ============================================================================
 _G.SpookyStartupLoaderFinished = false
 _G.SpookyOnStartupLoaderFinished = nil
+local setLoaderProgress
 do
     local gui = Instance.new("ScreenGui")
     gui.Name = "Spooky_LoadingGui"
@@ -173,7 +165,7 @@ do
     tag.Size = UDim2.new(1, -120, 0, 14)
     tag.BackgroundTransparency = 1
     tag.Font = Enum.Font.GothamBold
-    tag.Text = "U I   F R A M E W O R K"
+    tag.Text = "B L O X   F R U I T S   E D I T I O N"
     tag.TextSize = 9.5
     tag.TextColor3 = Color3.fromRGB(145, 130, 255)
     tag.TextXAlignment = Enum.TextXAlignment.Left
@@ -190,10 +182,10 @@ do
 
     local verBadge = Instance.new("TextLabel", panel)
     verBadge.Position = UDim2.fromOffset(104, 71)
-    verBadge.Size = UDim2.new(0, 58, 0, 16)
+    verBadge.Size = UDim2.new(0, 72, 0, 16)
     verBadge.BackgroundColor3 = Color3.fromRGB(22, 20, 34)
     verBadge.Font = Enum.Font.GothamBold
-    verBadge.Text = "v1.7 UI"
+    verBadge.Text = "v1.7 FULL"
     verBadge.TextSize = 9
     verBadge.TextColor3 = Color3.fromRGB(190, 170, 255)
     Instance.new("UICorner", verBadge).CornerRadius = UDim.new(0, 4)
@@ -206,7 +198,7 @@ do
     status.Size = UDim2.new(1, -120, 0, 18)
     status.BackgroundTransparency = 1
     status.Font = Enum.Font.GothamMedium
-    status.Text = "Initializing interface..."
+    status.Text = "Loading Blox Fruits modules..."
     status.TextSize = 12
     status.TextColor3 = Color3.fromRGB(180, 190, 215)
     status.TextXAlignment = Enum.TextXAlignment.Left
@@ -260,7 +252,7 @@ do
     footer.Size = UDim2.new(0.55, 0, 0, 22)
     footer.BackgroundTransparency = 1
     footer.Font = Enum.Font.GothamMedium
-    footer.Text = "PHASE 01 / LOADING UI"
+    footer.Text = "PHASE 01 / INITIALIZING"
     footer.TextSize = 10
     footer.TextColor3 = Color3.fromRGB(120, 130, 155)
     footer.TextXAlignment = Enum.TextXAlignment.Left
@@ -308,7 +300,7 @@ do
 
     local currentPct = 15
     local targetPct = 15
-    local function setProgress(pct, duration, statusText, phaseText)
+    setLoaderProgress = function(pct, duration, statusText, phaseText)
         targetPct = math.clamp(pct, 0, 100)
         if statusText then status.Text = statusText end
         if phaseText then footer.Text = phaseText end
@@ -336,7 +328,7 @@ do
         if finished then return end
         finished = true
         pulsing = false
-        setProgress(100, 0.22, "Your workspace is ready!", "SPOOKY / READY")
+        setLoaderProgress(100, 0.22, "Blox Fruits Hub Ready!", "SPOOKY / READY")
         pctLbl.TextColor3 = Color3.fromRGB(120, 255, 180)
         TweenService:Create(spark, TweenInfo.new(0.2), { BackgroundColor3 = Color3.fromRGB(120, 255, 180) }):Play()
 
@@ -374,12 +366,29 @@ do
     skip.Activated:Connect(finish)
 end
 
--- ==========================================
--- 2. HỆ THỐNG ĐÓNG / DỌN DẸP UI
--- ==========================================
+-- ============================================================================
+-- 2. HỆ THỐNG ĐÓNG / DỌN DẸP UI & TWEEN
+-- ============================================================================
+local ActiveTween = nil
+local ESPFolder = nil
+
+local function stopActiveTween()
+    if ActiveTween then
+        pcall(function() ActiveTween:Cancel() end)
+        ActiveTween = nil
+    end
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local bv = hrp:FindFirstChild("SpookyBodyVel")
+        if bv then bv:Destroy() end
+    end
+end
+
 local function performFullScriptShutdown()
     _G.Spooky_Session = nil
     _G.Spooky_Loaded = false
+    stopActiveTween()
 
     for _, conn in ipairs(ActiveScriptConnections) do
         if conn and conn.Disconnect then
@@ -388,13 +397,9 @@ local function performFullScriptShutdown()
     end
     table.clear(ActiveScriptConnections)
 
-    for key, conn in pairs(Connections) do
-        if conn and conn.Disconnect then
-            pcall(function() conn:Disconnect() end)
-        end
-        Connections[key] = nil
+    if ESPFolder then
+        pcall(function() ESPFolder:Destroy() end)
     end
-    table.clear(Connections)
 
     cleanOldGuis(TargetParent)
     if PlayerGui and PlayerGui ~= TargetParent then cleanOldGuis(PlayerGui) end
@@ -408,18 +413,11 @@ end
 _G.Spooky_Cleanup = performFullScriptShutdown
 _G.Spooky_Loaded = true
 
--- ==========================================
--- 3. QUẢN LÝ TRẠNG THÁI & GIAO DIỆN COMPONENT
--- ==========================================
-local CurrentLang = "EN"
+-- ============================================================================
+-- 3. QUẢN LÝ TRẠNG THÁI, CONFIG & GIAO DIỆN COMPONENT
+-- ============================================================================
 local CurrentTheme = "White"
-local isSpookyTransparentActive = false
-local currentWallpaperOpacity = 0.85
-local currentCustomWallpaperId = "rbxassetid://98256258425377"
-local currentPanelTransparency = 0
-local currentBorderThickness = 1.5
-local currentCornerRadius = 8
-local currentUIFontName = "GothamBold"
+local currentUIFont = Enum.Font.GothamBold
 
 _G.SpookyThemedElements = { AllHeaderEmblems = {} }
 local FeatureStates    = {}
@@ -428,6 +426,36 @@ local ToggleButtons    = {}
 Spooky.ToggleCopies    = {}
 _G.FeatureStates       = FeatureStates
 _G.FeatureCallbacks    = FeatureCallbacks
+
+-- Cấu hình thông số Blox Fruits
+local Config = {
+    SelectedWeapon     = "Melee",
+    SelectedBoss       = "Auto Nearest",
+    SelectedMaterial   = "Scrap Metal",
+    SelectedRaidChip   = "Flame",
+    SelectedIsland     = "Starter Island",
+    SelectedNPC        = "Quest Giver",
+    SelectedPlayer     = "",
+    SelectedStyle      = "Superhuman",
+    SelectedStat       = "Melee",
+    SelectedBait       = "Basic Bait",
+    SelectedRod        = "Auto Best Rod",
+    SelectedLocation   = "Mansion / Cafe",
+    TweenSpeed         = 300,
+    FarmDistance       = 18,
+    BringRadius        = 260,
+    MasteryHealthPct   = 25,
+    AimFOV             = 180,
+    AimPart            = "HumanoidRootPart",
+    WalkSpeed          = 80,
+    JumpPower          = 120,
+    FlySpeed           = 120,
+    DashLength         = 80,
+    ESPMaxDist         = 5000,
+    FishSellThreshold  = 10,
+    SafeModeHP         = 30,
+    WebhookURL         = "",
+}
 
 local function updateToggleVisual(name, active)
     for _, data in ipairs(Spooky.ToggleCopies[name] or {}) do
@@ -493,9 +521,9 @@ end
 _G.toggleFeature = toggleFeature
 _G.setFeatureState = setFeatureState
 
--- ==========================================
+-- ============================================================================
 -- 4. KHỞI TẠO KHUNG UI CHÍNH (MAIN FRAME)
--- ==========================================
+-- ============================================================================
 local ScreenGui
 local MAINUIframe
 local PagesFolder
@@ -503,19 +531,21 @@ local createScrollPage
 local showTab
 local NavButtons = {}
 local AllCardFrames = {}
-local AllUIButtons = {}
 local UIScale
 local currentBaseScale = 0.85
 local userCustomScale = nil
 local lastUIPos = nil
+local playerLevelLbl, playerBeliLbl, playerRaceLbl, playerBountyLbl
+local BlackScreenFrame, WhiteScreenFrame
 
--- Kích thước & vị trí cột chuẩn trong Card
-local BW = UDim2.new(0, 124, 0, 30)
-local BS = UDim2.new(0, 124, 0, 26)
-local X1, X2, X3 = 6, 134, 262
+-- Kích thước 2 cột chuẩn trong Card (width 394px) -> Đọc rõ tên đầy đủ mọi tính năng
+local COL1_X, COL2_X = 6, 198
+local BTN_W2 = UDim2.new(0, 188, 0, 29)
+local BTN_W3 = UDim2.new(0, 124, 0, 29)
+local X3_1, X3_2, X3_3 = 6, 134, 262
 
 local function computeScale()
-    local camera = workspace.CurrentCamera
+    local camera = Workspace.CurrentCamera
     if not camera then return 0.85 end
     local vp = camera.ViewportSize
     local scaleX = (vp.X * 0.92) / 650
@@ -533,6 +563,39 @@ do
     ScreenGui.IgnoreGuiInset = true
     safeParent(ScreenGui)
 
+    -- Overlay Black Screen & White Screen cho AFK tối ưu GPU
+    BlackScreenFrame = Instance.new("Frame", ScreenGui)
+    BlackScreenFrame.Name = "Spooky_BlackScreen"
+    BlackScreenFrame.Size = UDim2.fromScale(1, 1)
+    BlackScreenFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    BlackScreenFrame.BorderSizePixel = 0
+    BlackScreenFrame.Visible = false
+    BlackScreenFrame.ZIndex = 1
+    local bsLbl = Instance.new("TextLabel", BlackScreenFrame)
+    bsLbl.Size = UDim2.new(1, 0, 0, 30)
+    bsLbl.Position = UDim2.new(0, 0, 0.92, 0)
+    bsLbl.BackgroundTransparency = 1
+    bsLbl.Font = Enum.Font.GothamBold
+    bsLbl.Text = "SPOOKY BLACK SCREEN MODE (GPU SAVER ACTIVE)"
+    bsLbl.TextSize = 12
+    bsLbl.TextColor3 = Color3.fromRGB(90, 90, 110)
+
+    WhiteScreenFrame = Instance.new("Frame", ScreenGui)
+    WhiteScreenFrame.Name = "Spooky_WhiteScreen"
+    WhiteScreenFrame.Size = UDim2.fromScale(1, 1)
+    WhiteScreenFrame.BackgroundColor3 = Color3.fromRGB(245, 245, 250)
+    WhiteScreenFrame.BorderSizePixel = 0
+    WhiteScreenFrame.Visible = false
+    WhiteScreenFrame.ZIndex = 1
+    local wsLbl = Instance.new("TextLabel", WhiteScreenFrame)
+    wsLbl.Size = UDim2.new(1, 0, 0, 30)
+    wsLbl.Position = UDim2.new(0, 0, 0.92, 0)
+    wsLbl.BackgroundTransparency = 1
+    wsLbl.Font = Enum.Font.GothamBold
+    wsLbl.Text = "SPOOKY WHITE SCREEN MODE ACTIVE"
+    wsLbl.TextSize = 12
+    wsLbl.TextColor3 = Color3.fromRGB(110, 110, 130)
+
     MAINUIframe = Instance.new("Frame")
     MAINUIframe.Name = "MainFrame"
     MAINUIframe.Size = UDim2.new(0, 650, 0, 369)
@@ -542,6 +605,7 @@ do
     MAINUIframe.BorderSizePixel = 0
     MAINUIframe.ClipsDescendants = false
     MAINUIframe.Visible = false
+    MAINUIframe.ZIndex = 5
     MAINUIframe.Parent = ScreenGui
 
     local UIFrameCorner = Instance.new("UICorner", MAINUIframe)
@@ -578,8 +642,8 @@ do
         UIScale.Scale = currentBaseScale
     end
     updateMobileScaling()
-    if workspace.CurrentCamera then
-        registerConnection(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMobileScaling))
+    if Workspace.CurrentCamera then
+        Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateMobileScaling)
     end
 
     local function makeDraggable(dragBars, targetFrame)
@@ -591,7 +655,7 @@ do
             local delta = (input.Position - dragStart) / s
             local newX = startPos.X.Offset + delta.X
             local newY = startPos.Y.Offset + delta.Y
-            local cam = workspace.CurrentCamera
+            local cam = Workspace.CurrentCamera
             if cam and cam.ViewportSize then
                 local vp = cam.ViewportSize
                 newX = math.clamp(newX, -vp.X / 2 + 100, vp.X / 2 - 100)
@@ -621,20 +685,20 @@ do
                 end)
             end
         end
-        registerConnection(UserInputService.InputChanged:Connect(function(input)
+        UserInputService.InputChanged:Connect(function(input)
             if input == dragInput and dragging then
                 update(input)
                 lastUIPos = targetFrame.Position
             end
-        end))
-        registerConnection(UserInputService.InputEnded:Connect(function(input)
+        end)
+        UserInputService.InputEnded:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                 if dragging then
                     dragging = false
                     lastUIPos = targetFrame.Position
                 end
             end
-        end))
+        end)
     end
 
     local topDragHandle = Instance.new("Frame", MAINUIframe)
@@ -701,8 +765,8 @@ do
     spookyLbl.Position = UDim2.new(0, 0, 0, 96)
     spookyLbl.BackgroundTransparency = 1
     spookyLbl.Font = Enum.Font.GothamBold
-    spookyLbl.Text = "SPOOKY"
-    spookyLbl.TextSize = 15
+    spookyLbl.Text = "SPOOKY BF"
+    spookyLbl.TextSize = 14
     spookyLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 
     -- Sidebar Phải
@@ -756,8 +820,8 @@ do
     versionLbl.Size = UDim2.new(1, 0, 1, 0)
     versionLbl.BackgroundTransparency = 1
     versionLbl.Font = Enum.Font.GothamBold
-    versionLbl.Text = "Version 1.7"
-    versionLbl.TextSize = 10.5
+    versionLbl.Text = "Blox Fruits v1.7"
+    versionLbl.TextSize = 10
     versionLbl.TextColor3 = Color3.fromRGB(200, 200, 220)
     versionLbl.ZIndex = 11
 
@@ -794,7 +858,7 @@ do
     local logCount = 0
     local function addLog(text)
         pcall(function()
-            logCount = logCount + 1
+            logCount += 1
             local lbl = Instance.new("TextLabel")
             lbl.Name = "Log_" .. logCount
             lbl.Size = UDim2.new(1, -6, 0, 0)
@@ -808,18 +872,18 @@ do
             lbl.TextWrapped = true
             lbl.LayoutOrder = logCount
             lbl.Parent = LogsScroll
-            if logCount > 40 then
+            if logCount > 45 then
                 local first = LogsScroll:FindFirstChildOfClass("TextLabel")
                 if first then first:Destroy() end
             end
         end)
     end
     _G.Spooky_Log = addLog
-    addLog("Spooky UI Ready")
+    addLog("Spooky BF Ready")
 
-    -- ==========================================
-    -- 5. TRANG HOME (BANNER, AVATAR, THÔNG TIN)
-    -- ==========================================
+    -- ============================================================================
+    -- 5. TRANG HOME (BANNER, AVATAR, LIVE BLOX FRUITS STATS)
+    -- ============================================================================
     local titleBanner = Instance.new("ImageLabel", MAINUIframe)
     titleBanner.Size = UDim2.new(0, 390, 0, 85)
     titleBanner.Position = UDim2.new(0, 135, 0, 6)
@@ -860,8 +924,8 @@ do
     welcomeLbl.Position = UDim2.new(0, 150, 0, 176)
     welcomeLbl.BackgroundTransparency = 1
     welcomeLbl.Font = Enum.Font.GothamBold
-    welcomeLbl.Text = LocalPlayer.DisplayName or LocalPlayer.Name
-    welcomeLbl.TextSize = 12
+    welcomeLbl.Text = (LocalPlayer.DisplayName or LocalPlayer.Name) .. "  •  @" .. LocalPlayer.Name
+    welcomeLbl.TextSize = 11.5
     welcomeLbl.TextColor3 = Color3.fromRGB(240, 240, 255)
     welcomeLbl.ZIndex = 5
 
@@ -909,15 +973,14 @@ do
         return val
     end
 
-    local playerNameLbl   = makeStatCard(HomeStatsContainer, UDim2.new(0, 0, 0, 0),   UDim2.new(0, 172, 0, 42), "PLAYER", LocalPlayer.DisplayName or LocalPlayer.Name)
-    local playerBountyLbl = makeStatCard(HomeStatsContainer, UDim2.new(0, 188, 0, 0), UDim2.new(0, 172, 0, 42), "USER ID", tostring(LocalPlayer.UserId))
-    local playerLevelLbl  = makeStatCard(HomeStatsContainer, UDim2.new(0, 0, 0, 48),  UDim2.new(0, 172, 0, 42), "STATUS", "Studio Framework")
-    _G.SpookyThemedElements.playerLevelLbl = playerLevelLbl
-    local teamLbl         = makeStatCard(HomeStatsContainer, UDim2.new(0, 188, 0, 48),UDim2.new(0, 172, 0, 42), "TEAM", LocalPlayer.Team and LocalPlayer.Team.Name or "None")
+    playerLevelLbl  = makeStatCard(HomeStatsContainer, UDim2.new(0, 0, 0, 0),    UDim2.new(0, 172, 0, 42), "LEVEL & SEA", "Loading...")
+    playerBeliLbl   = makeStatCard(HomeStatsContainer, UDim2.new(0, 188, 0, 0),  UDim2.new(0, 172, 0, 42), "BELI / FRAGMENTS", "$0  •  0f")
+    playerRaceLbl   = makeStatCard(HomeStatsContainer, UDim2.new(0, 0, 0, 48),   UDim2.new(0, 172, 0, 42), "RACE & FRUIT", "Human  •  None")
+    playerBountyLbl = makeStatCard(HomeStatsContainer, UDim2.new(0, 188, 0, 48), UDim2.new(0, 172, 0, 42), "BOUNTY / TEAM", "0  •  Pirates")
 
     local creditsBadge = Instance.new("Frame", MAINUIframe)
-    creditsBadge.Size = UDim2.new(0, 280, 0, 26)
-    creditsBadge.Position = UDim2.new(0, 190, 0, 312)
+    creditsBadge.Size = UDim2.new(0, 290, 0, 26)
+    creditsBadge.Position = UDim2.new(0, 185, 0, 312)
     creditsBadge.BackgroundColor3 = Color3.fromRGB(15, 14, 22)
     creditsBadge.BackgroundTransparency = 0.35
     creditsBadge.ZIndex = 5
@@ -930,7 +993,7 @@ do
     creditsLbl.Size = UDim2.new(1, 0, 1, 0)
     creditsLbl.BackgroundTransparency = 1
     creditsLbl.Font = Enum.Font.GothamBold
-    creditsLbl.Text = "Project Spooky UI  •  By Darling"
+    creditsLbl.Text = "Project Spooky BF  •  15 Modules Active"
     creditsLbl.TextSize = 10
     creditsLbl.TextColor3 = Color3.fromRGB(210, 210, 235)
     creditsLbl.ZIndex = 6
@@ -967,9 +1030,9 @@ do
         return sf
     end
 
-    -- ==========================================
-    -- 6. THANH DANH SÁCH TAB (SIDEBAR)
-    -- ==========================================
+    -- ============================================================================
+    -- 6. THANH DANH SÁCH TAB (16 TABS CHO ĐẦY ĐỦ 15 CHUYÊN MỤC)
+    -- ============================================================================
     local SidebarScroll = Instance.new("ScrollingFrame", MAINUIframe)
     SidebarScroll.Size = UDim2.new(0, 112, 0, 235)
     SidebarScroll.Position = UDim2.new(0, 8, 0, 126)
@@ -986,15 +1049,23 @@ do
     sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
     sideLayout.Padding = UDim.new(0, 3)
 
-    -- Danh sách các Tab trên Sidebar (tương ứng <tabId>_Page)
     local tabDefinitions = {
-        { id = "Home",  label = "Home" },
-        { id = "Main",  label = "Main" },
-        { id = "Move",  label = "Move" },
-        { id = "Stats", label = "Stats" },
-        { id = "Nav",   label = "Nav" },
-        { id = "Misc",  label = "Misc" },
-        { id = "UI",    label = "UI Settings" },
+        { id = "Home",      label = "Home" },
+        { id = "Farm",      label = "[1] Auto Farm" },
+        { id = "Fruit",     label = "[2] Fruit System" },
+        { id = "Raid",      label = "[3] Raid & Awake" },
+        { id = "SeaEvent",  label = "[4] Sea Events" },
+        { id = "RaceHaki",  label = "[5] Race & Haki" },
+        { id = "Items",     label = "[6] Sword & Style" },
+        { id = "ESP",       label = "[7] ESP System" },
+        { id = "Teleport",  label = "[8] Teleport" },
+        { id = "PvP",       label = "[9] PvP System" },
+        { id = "Movement",  label = "[10] Movement" },
+        { id = "Shop",      label = "[11] Shop & Items" },
+        { id = "Events",    label = "[12] Special Items" },
+        { id = "Fishing",   label = "[13] Fishing" },
+        { id = "VisualUI",  label = "[14] Perf & UI" },
+        { id = "Utilities", label = "[15] Utilities" },
     }
 
     local currentActiveTab = "Home"
@@ -1041,7 +1112,6 @@ do
             end
         end
         updateSidebarVisual(tabId)
-        addLog("[TAB] " .. tostring(tabId))
     end
     _G.SpookyShowTab = showTab
 
@@ -1049,7 +1119,7 @@ do
         local isDefault = (tdef.id == "Home")
         local btn = Instance.new("TextButton", SidebarScroll)
         btn.Name = tdef.id .. "_Btn"
-        btn.Size = UDim2.new(1, -6, 0, 27)
+        btn.Size = UDim2.new(1, -6, 0, 25)
         btn.BackgroundColor3 = isDefault and Color3.fromRGB(24, 22, 38) or Color3.fromRGB(12, 12, 17)
         btn.Text = ""
         btn.AutoButtonColor = false
@@ -1070,14 +1140,15 @@ do
         Instance.new("UICorner", ind).CornerRadius = UDim.new(1, 0)
 
         local lbl = Instance.new("TextLabel", btn)
-        lbl.Size = UDim2.new(1, -14, 1, 0)
-        lbl.Position = UDim2.new(0, 10, 0, 0)
+        lbl.Size = UDim2.new(1, -12, 1, 0)
+        lbl.Position = UDim2.new(0, 9, 0, 0)
         lbl.BackgroundTransparency = 1
         lbl.Font = Enum.Font.GothamBold
         lbl.Text = tdef.label
-        lbl.TextSize = 10.5
+        lbl.TextSize = 10
         lbl.TextColor3 = isDefault and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 170)
         lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.TextTruncate = Enum.TextTruncate.AtEnd
         lbl.ZIndex = 10
 
         NavButtons[tdef.id] = { btn = btn, st = st, ind = ind, lbl = lbl }
@@ -1086,9 +1157,9 @@ do
         end)
     end
 
-    -- ==========================================
+    -- ============================================================================
     -- 7. NÚT NỔI THU NHỎ (MOBILE TOGGLE) & ANIMATION
-    -- ==========================================
+    -- ============================================================================
     local MobileToggle = Instance.new("ImageButton", ScreenGui)
     _G.SpookyThemedElements.MobileToggle = MobileToggle
     MobileToggle.Name = "Spooky_MobileToggle"
@@ -1114,7 +1185,7 @@ do
             toggleStartPos = MobileToggle.Position
         end
     end)
-    registerConnection(UserInputService.InputChanged:Connect(function(input)
+    UserInputService.InputChanged:Connect(function(input)
         if toggleDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - toggleDragStart
             if delta.Magnitude > 8 then toggleMoved = true end
@@ -1127,13 +1198,13 @@ do
                 userMovedTogglePos = newPos
             end
         end
-    end))
-    registerConnection(UserInputService.InputEnded:Connect(function(input)
+    end)
+    UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             toggleDragging = false
             if toggleMoved then task.delay(0.15, function() toggleMoved = false end) end
         end
-    end))
+    end)
 
     local isAnimatingUI = false
     local currentUIAnimation = "Pop"
@@ -1198,9 +1269,9 @@ do
         end
     end))
 
-    -- ==========================================
-    -- 8. HỆ THỐNG ĐỔI MÀU THEME & TÙY CHỈNH UI
-    -- ==========================================
+    -- ============================================================================
+    -- 8. HỆ THỐNG ĐỔI MÀU THEME & FONT CHỮ
+    -- ============================================================================
     local ThemeAccents = {
         ["White"]  = { accent = Color3.fromRGB(255, 255, 255), bright = Color3.fromRGB(235, 235, 245) },
         ["Purple"] = { accent = Color3.fromRGB(160, 130, 255), bright = Color3.fromRGB(195, 170, 255) },
@@ -1260,7 +1331,16 @@ do
         notifyToggle("Theme: " .. nextTheme, true)
     end
 
-    -- Mở UI sau khi Loading xong
+    local function applyUIFont(fontEnum)
+        currentUIFont = fontEnum
+        for _, obj in ipairs(MAINUIframe:GetDescendants()) do
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                obj.Font = fontEnum
+            end
+        end
+    end
+    _G.ApplyUIFont = applyUIFont
+
     local function revealSpookyUI()
         if not isCurrentSession() or not MAINUIframe.Parent then return end
         setUIVisibility(true)
@@ -1275,9 +1355,9 @@ do
     end
 end
 
--- ==========================================
+-- ============================================================================
 -- 9. BỘ HÀM TẠO COMPONENT UI (BUILDERS)
--- ==========================================
+-- ============================================================================
 local function makeCard(parent, titleText, h, y)
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, -10, 0, h)
@@ -1317,7 +1397,7 @@ local function makeCard(parent, titleText, h, y)
     hdr.Size = UDim2.new(1, -26, 1, 0)
     hdr.Position = UDim2.new(0, 25, 0, 0)
     hdr.BackgroundTransparency = 1
-    hdr.Font = Enum.Font.GothamBold
+    hdr.Font = currentUIFont
     hdr.Text = titleText
     hdr.TextSize = 11
     hdr.TextColor3 = Color3.fromRGB(240, 240, 252)
@@ -1343,20 +1423,20 @@ local function createToggleButton(parent, featureKey, labelText, size, pos, onTo
     btn.AutoButtonColor = true
     btn.Parent = parent
     btn.ClipsDescendants = true
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 
     local btnStk = Instance.new("UIStroke", btn)
     btnStk.Color = Color3.fromRGB(36, 36, 42)
     btnStk.Thickness = 1.2
 
     local txtLbl = Instance.new("TextLabel", btn)
-    txtLbl.Size = UDim2.new(1, -38, 1, 0)
+    txtLbl.Size = UDim2.new(1, -36, 1, 0)
     txtLbl.Position = UDim2.new(0, 8, 0, 0)
     txtLbl.BackgroundTransparency = 1
-    txtLbl.Font = Enum.Font.GothamBold
+    txtLbl.Font = currentUIFont
     txtLbl.Text = labelText
     txtLbl.TextXAlignment = Enum.TextXAlignment.Left
-    txtLbl.TextSize = 11
+    txtLbl.TextSize = 10.5
     txtLbl.TextColor3 = Color3.fromRGB(200, 200, 215)
     txtLbl.TextTruncate = Enum.TextTruncate.AtEnd
     txtLbl.ZIndex = 3
@@ -1421,10 +1501,11 @@ local function createActionButton(parent, labelText, size, pos, onClick)
     txtLbl.Size = UDim2.new(1, -10, 1, 0)
     txtLbl.Position = UDim2.new(0, 5, 0, 0)
     txtLbl.BackgroundTransparency = 1
-    txtLbl.Font = Enum.Font.GothamBold
+    txtLbl.Font = currentUIFont
     txtLbl.Text = labelText
-    txtLbl.TextSize = 11
+    txtLbl.TextSize = 10.5
     txtLbl.TextColor3 = Color3.fromRGB(235, 235, 245)
+    txtLbl.TextTruncate = Enum.TextTruncate.AtEnd
     txtLbl.ZIndex = 3
 
     btn.MouseEnter:Connect(function()
@@ -1453,9 +1534,9 @@ local function createSlider(parent, labelText, minV, maxV, defV, isFloat, step, 
     titleLbl.Size = UDim2.new(0.65, 0, 0, 16)
     titleLbl.Position = UDim2.new(0, 4, 0, 0)
     titleLbl.BackgroundTransparency = 1
-    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.Font = currentUIFont
     titleLbl.Text = labelText
-    titleLbl.TextSize = 11
+    titleLbl.TextSize = 10.5
     titleLbl.TextColor3 = Color3.fromRGB(210, 210, 225)
     titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -1464,9 +1545,9 @@ local function createSlider(parent, labelText, minV, maxV, defV, isFloat, step, 
     valLbl.Size = UDim2.new(0.35, -4, 0, 16)
     valLbl.Position = UDim2.new(0.65, 0, 0, 0)
     valLbl.BackgroundTransparency = 1
-    valLbl.Font = Enum.Font.GothamBold
+    valLbl.Font = currentUIFont
     valLbl.Text = isFloat and string.format("%.2f%s", defV, sfx) or string.format("%d%s", math.floor(defV), sfx)
-    valLbl.TextSize = 11
+    valLbl.TextSize = 10.5
     valLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     valLbl.TextXAlignment = Enum.TextXAlignment.Right
 
@@ -1488,8 +1569,8 @@ local function createSlider(parent, labelText, minV, maxV, defV, isFloat, step, 
     Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
     local knob = Instance.new("ImageButton", track)
-    knob.Size = UDim2.new(0, 18, 0, 18)
-    knob.Position = UDim2.new(curPct, -9, 0.5, -9)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(curPct, -8, 0.5, -8)
     knob.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
     knob.Image = "rbxassetid://124747708335361"
     knob.BorderSizePixel = 0
@@ -1512,7 +1593,7 @@ local function createSlider(parent, labelText, minV, maxV, defV, isFloat, step, 
         rawVal = math.clamp(rawVal, minV, maxV)
         pct = (rawVal - minV) / (maxV - minV)
         fill.Size = UDim2.new(pct, 0, 1, 0)
-        knob.Position = UDim2.new(pct, -9, 0.5, -9)
+        knob.Position = UDim2.new(pct, -8, 0.5, -8)
         valLbl.Text = isFloat and string.format("%.2f%s", rawVal, sfx) or string.format("%d%s", math.floor(rawVal), sfx)
         if callback then callback(rawVal) end
     end
@@ -1529,16 +1610,16 @@ local function createSlider(parent, labelText, minV, maxV, defV, isFloat, step, 
             updateValue(input.Position.X)
         end
     end)
-    registerConnection(UserInputService.InputChanged:Connect(function(input)
+    UserInputService.InputChanged:Connect(function(input)
         if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             updateValue(input.Position.X)
         end
-    end))
-    registerConnection(UserInputService.InputEnded:Connect(function(input)
+    end)
+    UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             isDragging = false
         end
-    end))
+    end)
 
     return frame
 end
@@ -1560,12 +1641,12 @@ local function createCycleButton(parent, prefixText, choices, defaultIdx, size, 
     cStk.Thickness = 1
 
     local txtLbl = Instance.new("TextLabel", btn)
-    txtLbl.Size = UDim2.new(1, -26, 1, 0)
+    txtLbl.Size = UDim2.new(1, -24, 1, 0)
     txtLbl.Position = UDim2.new(0, 8, 0, 0)
     txtLbl.BackgroundTransparency = 1
-    txtLbl.Font = Enum.Font.GothamBold
+    txtLbl.Font = currentUIFont
     txtLbl.Text = string.format("%s: %s", prefixText, tostring(choices[currentIdx]))
-    txtLbl.TextSize = 11
+    txtLbl.TextSize = 10.5
     txtLbl.TextColor3 = Color3.fromRGB(225, 225, 240)
     txtLbl.TextXAlignment = Enum.TextXAlignment.Left
     txtLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1575,1581 +1656,2097 @@ local function createCycleButton(parent, prefixText, choices, defaultIdx, size, 
     arrowLbl.Size = UDim2.new(0, 16, 1, 0)
     arrowLbl.Position = UDim2.new(1, -18, 0, 0)
     arrowLbl.BackgroundTransparency = 1
-    arrowLbl.Font = Enum.Font.GothamBold
+    arrowLbl.Font = currentUIFont
     arrowLbl.Text = "v"
     arrowLbl.TextSize = 8.5
     arrowLbl.TextColor3 = Color3.fromRGB(130, 135, 155)
     arrowLbl.ZIndex = 3
 
     btn.Activated:Connect(function()
+        if #choices == 0 then return end
         currentIdx = (currentIdx % #choices) + 1
         local choice = choices[currentIdx]
         txtLbl.Text = string.format("%s: %s", prefixText, tostring(choice))
         if onChange then onChange(choice, currentIdx) end
     end)
-    return btn
-end
 
--- ==========================================
--- 10. MODULE LOGIC & CÁC TAB CHỨC NĂNG HOÀN CHỈNH
--- ==========================================
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local VirtualUser       = game:GetService("VirtualUser")
-local TeleportService   = game:GetService("TeleportService")
-
-local StudioConfig = {
-    Weapon      = "Melee",
-    MoveSpeed   = 280,
-    HoverHeight = 25,
-    AttackRange = 85,
-    JumpPower   = 50,
-    WalkSpeed   = 16,
-    FlySpeed    = 60,
-    StatTarget  = "Melee",
-    Waypoint    = "",
-}
-
--- ==========================================
--- HỆ THỐNG AUTO FARM LEVEL V4 (CHỐNG ĐẨY BAY LẠC - TÁCH BẠCH ĐƯỜNG BAY & VỊ TRÍ ĐÁNH)
--- ==========================================
-local CurrentSea = 1
-if game.PlaceId == 4442272183 then
-    CurrentSea = 2
-elseif game.PlaceId == 7449423635 then
-    CurrentSea = 3
-end
-
--- Cập nhật hiển thị Level & Sea lên thẻ STATUS ở trang Home
-task.spawn(function()
-    pcall(function()
-        local data = LocalPlayer:WaitForChild("Data", 5)
-        local lvlObj = data and data:WaitForChild("Level", 5)
-        local lvlLbl = _G.SpookyThemedElements and _G.SpookyThemedElements.playerLevelLbl
-        if lvlObj and lvlLbl then
-            local function refreshLvl()
-                lvlLbl.Text = string.format("Lv.%d (Sea %d)", lvlObj.Value, CurrentSea)
-            end
-            refreshLvl()
-            registerConnection(lvlObj:GetPropertyChangedSignal("Value"):Connect(refreshLvl))
-        end
-    end)
-end)
-
--- ------------------------------------------
--- 1. BỘ ĐIỀU KHIỂN DI CHUYỂN TWEEN PHẲNG (CHỐNG ĐẨY BAY LẠC)
--- ------------------------------------------
-local activeFarmTween = nil
-local currentTweenGoal = nil
-local isFlightJumpHeld = false
-
-local function clearPilot()
-    if activeFarmTween then
-        pcall(function() activeFarmTween:Cancel() end)
-        activeFarmTween = nil
+    return btn, function(newChoices, newIdx)
+        choices = newChoices or choices
+        currentIdx = math.clamp(newIdx or 1, 1, math.max(1, #choices))
+        txtLbl.Text = string.format("%s: %s", prefixText, tostring(choices[currentIdx] or "None"))
     end
-    currentTweenDest = nil
-    currentTweenGoal = nil
+end
 
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if hrp then
-        pcall(function()
-            hrp.AssemblyLinearVelocity = Vector3.zero
-            hrp.AssemblyAngularVelocity = Vector3.zero
+local function createTextBox(parent, placeholder, defaultText, size, pos, onFocusLost)
+    local box = Instance.new("TextBox")
+    box.Size = size
+    box.Position = pos
+    box.BackgroundColor3 = Color3.fromRGB(15, 15, 21)
+    box.PlaceholderText = placeholder
+    box.Text = defaultText or ""
+    box.Font = currentUIFont
+    box.TextSize = 10.5
+    box.TextColor3 = Color3.fromRGB(235, 235, 245)
+    box.PlaceholderColor3 = Color3.fromRGB(115, 115, 135)
+    box.ClearTextOnFocus = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.Parent = parent
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
+
+    local bStk = Instance.new("UIStroke", box)
+    bStk.Color = Color3.fromRGB(40, 40, 52)
+    bStk.Thickness = 1
+
+    local pad = Instance.new("UIPadding", box)
+    pad.PaddingLeft = UDim.new(0, 8)
+    pad.PaddingRight = UDim.new(0, 8)
+
+    box.FocusLost:Connect(function()
+        if onFocusLost then onFocusLost(box.Text) end
+    end)
+    return box
+end
+
+-- Helper tự động xếp Card và tính CanvasSize chuẩn không lệch hàng
+local function buildGridCard(page, titleText, startY, items)
+    local rows = math.ceil(#items / 2)
+    local cardHeight = 32 + rows * 34 + 4
+    local card = makeCard(page, titleText, cardHeight, startY)
+    for idx, item in ipairs(items) do
+        local col = (idx - 1) % 2
+        local row = math.floor((idx - 1) / 2)
+        local xPos = (col == 0) and COL1_X or COL2_X
+        local yPos = 30 + row * 34
+        if item.kind == "toggle" then
+            createToggleButton(card, item.key, item.label, BTN_W2, UDim2.new(0, xPos, 0, yPos), item.cb)
+        elseif item.kind == "action" then
+            createActionButton(card, item.label, BTN_W2, UDim2.new(0, xPos, 0, yPos), item.cb)
+        elseif item.kind == "cycle" then
+            local btn, updater = createCycleButton(card, item.prefix, item.choices, item.defIdx or 1, BTN_W2, UDim2.new(0, xPos, 0, yPos), item.cb)
+            if item.storeUpdater then item.storeUpdater(updater, btn) end
+        end
+    end
+    return card, startY + cardHeight + 8
+end
+
+-- ============================================================================
+-- 10. LÕI KẾT NỐI GAME BLOX FRUITS (REMOTES, SEA, MOVEMENT, COMBAT, QUESTS)
+-- ============================================================================
+if setLoaderProgress then
+    setLoaderProgress(35, 0.3, "Connecting Blox Fruits Remotes...", "PHASE 02 / CORE ENGINE")
+end
+
+local World1 = (game.PlaceId == 2753915549)
+local World2 = (game.PlaceId == 4442272183)
+local World3 = (game.PlaceId == 7449423635)
+
+local function getRemotesFolder()
+    return ReplicatedStorage:FindFirstChild("Remotes")
+end
+
+local function invokeCommF(...)
+    local args = { ... }
+    local remotes = getRemotesFolder()
+    local commF = remotes and remotes:FindFirstChild("CommF_")
+    if commF and commF:IsA("RemoteFunction") then
+        local ok, res = pcall(function()
+            return commF:InvokeServer(unpack(args))
         end)
-        local bv = hrp:FindFirstChild("SpookyPilotBV")
-        if bv then bv:Destroy() end
+        if ok then return res end
     end
-    if hum and not FeatureStates["Flight"] then
-        hum.PlatformStand = false
+    return nil
+end
+
+local function fireCommE(...)
+    local args = { ... }
+    local remotes = getRemotesFolder()
+    local commE = remotes and remotes:FindFirstChild("CommE")
+    if commE and commE:IsA("RemoteEvent") then
+        pcall(function()
+            commE:FireServer(unpack(args))
+        end)
     end
 end
 
-local function ensureStabilizer(hrp)
-    if not hrp then return end
-    pcall(function()
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-    end)
-    local bv = hrp:FindFirstChild("SpookyPilotBV")
-    if not bv then
-        bv = Instance.new("BodyVelocity")
-        bv.Name = "SpookyPilotBV"
-        bv.MaxForce = Vector3.new(100000, 100000, 100000)
-        bv.Velocity = Vector3.zero
-        bv.Parent = hrp
-    else
-        bv.Velocity = Vector3.zero
-    end
-end
-
--- Bay 3 pha chuẩn: (1) Nâng thẳng lên độ cao hành trình -> (2) Bay ngang theo mặt phẳng XZ -> (3) Hạ thẳng xuống mục tiêu
-local function setPilotTarget(pos, usePhasedFlight)
-    if typeof(pos) == "CFrame" then
-        pos = pos.Position
-    end
-    if not pos then return end
-
+local function getHRP()
     local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-
-    ensureStabilizer(hrp)
-
-    local cur = hrp.Position
-    local dist = (cur - pos).Magnitude
-
-    if dist <= 18 then
-        if activeFarmTween then
-            pcall(function() activeFarmTween:Cancel() end)
-            activeFarmTween = nil
-        end
-        currentTweenGoal = nil
-        hrp.CFrame = CFrame.new(pos)
-        return
-    end
-
-    local waypoint = pos
-    if usePhasedFlight ~= false and pos.Y > -500 then
-        local cruiseY = math.max(pos.Y + 35, 120)
-        local xzDelta = Vector3.new(pos.X - cur.X, 0, pos.Z - cur.Z)
-        local xzDist = xzDelta.Magnitude
-
-        if xzDist > 45 then
-            -- Pha 1: Đang bay ngang -> giữ ở độ cao hành trình cruiseY để không va núi/đảo
-            if math.abs(cur.Y - cruiseY) > 14 then
-                waypoint = Vector3.new(cur.X, cruiseY, cur.Z)
-            else
-                waypoint = Vector3.new(pos.X, cruiseY, pos.Z)
-            end
-        else
-            -- Pha 3: Đã nằm ngay phía trên đầu mục tiêu (trong vòng 45 studs theo mặt phẳng XZ) -> hạ thẳng xuống vị trí đánh
-            waypoint = pos
-        end
-    end
-
-    if activeFarmTween and activeFarmTween.PlaybackState == Enum.PlaybackState.Playing and currentTweenGoal then
-        if (currentTweenGoal - waypoint).Magnitude <= 14 then
-            return
-        end
-    end
-
-    if activeFarmTween then
-        pcall(function() activeFarmTween:Cancel() end)
-        activeFarmTween = nil
-    end
-
-    currentTweenGoal = waypoint
-    local segDist = math.max(1, (cur - waypoint).Magnitude)
-    local speed = math.clamp(StudioConfig.MoveSpeed or 260, 80, 360)
-    local duration = math.max(0.08, segDist / speed)
-
-    activeFarmTween = TweenService:Create(
-        hrp,
-        TweenInfo.new(duration, Enum.EasingStyle.Linear),
-        { CFrame = CFrame.new(waypoint) }
-    )
-    activeFarmTween:Play()
+    return char and char:FindFirstChild("HumanoidRootPart")
 end
 
--- ------------------------------------------
--- 2. DỮ LIỆU NHIỆM VỤ + TỰ ĐỘNG ĐO TỌA ĐỘ THẬT TRONG GAME
--- ------------------------------------------
-local QuestTable = {
-    [1] = {
-        { min = 1,   max = 9,   mob = "Bandit",              qName = "BanditQuest1",     qLv = 1, npcName = "Bandit Quest Giver",     npcPos = Vector3.new(1059.37, 16.45, 1549.02),    mobPos = Vector3.new(1145.00, 17.00, 1634.00) },
-        { min = 10,  max = 14,  mob = "Monkey",              qName = "JungleQuest",      qLv = 1, npcName = "Adventurer",             npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1448.14, 67.85, 11.46) },
-        { min = 15,  max = 29,  mob = "Gorilla",             qName = "JungleQuest",      qLv = 2, npcName = "Adventurer",             npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1129.88, 40.46, -525.42) },
-        { min = 30,  max = 39,  mob = "Pirate",              qName = "BuggyQuest1",      qLv = 1, npcName = "Pirate Adventurer",      npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1103.51, 13.75, 3896.09) },
-        { min = 40,  max = 59,  mob = "Brute",               qName = "BuggyQuest1",      qLv = 2, npcName = "Pirate Adventurer",      npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1140.08, 14.81, 4322.92) },
-        { min = 60,  max = 74,  mob = "Desert Bandit",       qName = "DesertQuest",      qLv = 1, npcName = "Desert Adventurer",      npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(924.80, 6.45, 4481.59) },
-        { min = 75,  max = 89,  mob = "Desert Officer",      qName = "DesertQuest",      qLv = 2, npcName = "Desert Adventurer",      npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(1608.28, 8.61, 4371.01) },
-        { min = 90,  max = 99,  mob = "Snow Bandit",         qName = "SnowQuest",        qLv = 1, npcName = "Villager",               npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1354.35, 87.27, -1393.95) },
-        { min = 100, max = 119, mob = "Snowman",             qName = "SnowQuest",        qLv = 2, npcName = "Villager",               npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1201.64, 144.58, -1550.07) },
-        { min = 120, max = 149, mob = "Chief Petty Officer", qName = "MarineQuest2",     qLv = 1, npcName = "Marine",                 npcPos = Vector3.new(-5039.59, 28.65, 4324.68),   mobPos = Vector3.new(-4881.23, 22.65, 4273.75) },
-        { min = 150, max = 174, mob = "Sky Bandit",          qName = "SkyQuest",         qLv = 1, npcName = "Sky Adventurer",         npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-4953.21, 295.74, -2899.23) },
-        { min = 175, max = 189, mob = "Dark Master",         qName = "SkyQuest",         qLv = 2, npcName = "Sky Adventurer",         npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-5259.84, 391.40, -2229.04) },
-        { min = 190, max = 209, mob = "Prisoner",            qName = "PrisonerQuest",    qLv = 1, npcName = "Jail Keeper",            npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5098.97, -0.32, 474.24) },
-        { min = 210, max = 249, mob = "Dangerous Prisoner",  qName = "PrisonerQuest",    qLv = 2, npcName = "Jail Keeper",            npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5654.56, 15.63, 866.30) },
-        { min = 250, max = 274, mob = "Toga Warrior",        qName = "ColosseumQuest",   qLv = 1, npcName = "Colosseum Quest Giver",  npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1820.21, 51.68, -2740.67) },
-        { min = 275, max = 299, mob = "Gladiator",           qName = "ColosseumQuest",   qLv = 2, npcName = "Colosseum Quest Giver",  npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1292.84, 56.38, -3339.03) },
-        { min = 300, max = 324, mob = "Military Soldier",    qName = "MagmaQuest",       qLv = 1, npcName = "The Mayor",              npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5411.16, 11.08, 8454.29) },
-        { min = 325, max = 374, mob = "Military Spy",        qName = "MagmaQuest",       qLv = 2, npcName = "The Mayor",              npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5802.87, 86.26, 8828.86) },
-        { min = 375, max = 399, mob = "Fishman Warrior",     qName = "FishmanQuest",     qLv = 1, npcName = "King Neptune",           npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(60878.30, 18.48, 1543.76) },
-        { min = 400, max = 449, mob = "Fishman Commando",    qName = "FishmanQuest",     qLv = 2, npcName = "King Neptune",           npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(61922.63, 18.48, 1493.93) },
-        { min = 450, max = 474, mob = "God's Guard",         qName = "SkyExp1Quest",     qLv = 1, npcName = "Mole",                   npcPos = Vector3.new(-4721.89, 845.30, -1953.85), mobPos = Vector3.new(-4710.04, 845.28, -1927.31) },
-        { min = 475, max = 524, mob = "Shanda",              qName = "SkyExp1Quest",     qLv = 2, npcName = "Mole",                   npcPos = Vector3.new(-7859.10, 5544.19, -381.48), mobPos = Vector3.new(-7678.49, 5566.40, -497.22) },
-        { min = 525, max = 549, mob = "Royal Squad",         qName = "SkyExp2Quest",     qLv = 1, npcName = "Sky Quest Giver 2",      npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7624.25, 5658.13, -1467.35) },
-        { min = 550, max = 624, mob = "Royal Soldier",       qName = "SkyExp2Quest",     qLv = 2, npcName = "Sky Quest Giver 2",      npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7836.75, 5645.66, -1790.62) },
-        { min = 625, max = 649, mob = "Galley Pirate",       qName = "FountainQuest",    qLv = 1, npcName = "Freezeburg Quest Giver", npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5551.02, 78.90, 3930.41) },
-        { min = 650, max = 9999,mob = "Galley Captain",      qName = "FountainQuest",    qLv = 2, npcName = "Freezeburg Quest Giver", npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5441.95, 78.90, 4950.09) },
-    },
-    [2] = {
-        { min = 700,  max = 724,  mob = "Raider",            qName = "Area1Quest",        qLv = 1, npcName = "Area 1 Quest Giver",     npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-728.33, 52.78, 2345.77) },
-        { min = 725,  max = 774,  mob = "Mercenary",         qName = "Area1Quest",        qLv = 2, npcName = "Area 1 Quest Giver",     npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-1004.32, 80.16, 1424.62) },
-        { min = 775,  max = 799,  mob = "Swan Pirate",       qName = "Area2Quest",        qLv = 1, npcName = "Area 2 Quest Giver",     npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(1068.66, 137.61, 1322.11) },
-        { min = 800,  max = 874,  mob = "Factory Staff",     qName = "Area2Quest",        qLv = 2, npcName = "Area 2 Quest Giver",     npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(73.08, 81.86, -27.47) },
-        { min = 875,  max = 899,  mob = "Marine Lieutenant", qName = "MarineQuest3",      qLv = 1, npcName = "Marine Quest Giver",     npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-2821.37, 75.90, -3070.09) },
-        { min = 900,  max = 949,  mob = "Marine Captain",    qName = "MarineQuest3",      qLv = 2, npcName = "Marine Quest Giver",     npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-1861.23, 80.18, -3254.70) },
-        { min = 950,  max = 974,  mob = "Zombie",            qName = "ZombieQuest",       qLv = 1, npcName = "Graveyard Quest Giver",  npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-5657.78, 78.97, -928.69) },
-        { min = 975,  max = 999,  mob = "Vampire",           qName = "ZombieQuest",       qLv = 2, npcName = "Graveyard Quest Giver",  npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-6037.67, 32.18, -1340.66) },
-        { min = 1000, max = 1049, mob = "Snow Trooper",      qName = "SnowMountainQuest", qLv = 1, npcName = "Snow Quest Giver",       npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(549.15, 427.39, -5563.70) },
-        { min = 1050, max = 1099, mob = "Winter Warrior",    qName = "SnowMountainQuest", qLv = 2, npcName = "Snow Quest Giver",       npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(1142.75, 475.64, -5199.42) },
-        { min = 1100, max = 1124, mob = "Lab Subordinate",   qName = "IceSideQuest",      qLv = 1, npcName = "Ice Quest Giver",        npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-5707.47, 15.95, -4513.39) },
-        { min = 1125, max = 1174, mob = "Horned Warrior",    qName = "IceSideQuest",      qLv = 2, npcName = "Ice Quest Giver",        npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-6341.37, 15.95, -5723.16) },
-        { min = 1175, max = 1199, mob = "Magma Ninja",       qName = "FireSideQuest",     qLv = 1, npcName = "Fire Quest Giver",       npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5449.67, 76.66, -5808.20) },
-        { min = 1200, max = 1249, mob = "Lava Pirate",       qName = "FireSideQuest",     qLv = 2, npcName = "Fire Quest Giver",       npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5213.33, 49.74, -4701.45) },
-        { min = 1250, max = 1274, mob = "Ship Deckhand",     qName = "ShipQuest1",        qLv = 1, npcName = "Rear Admiral",           npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(1212.01, 150.79, 33059.25) },
-        { min = 1275, max = 1299, mob = "Ship Engineer",     qName = "ShipQuest1",        qLv = 2, npcName = "Rear Admiral",           npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(919.48, 43.54, 32779.97) },
-        { min = 1300, max = 1324, mob = "Ship Steward",      qName = "ShipQuest2",        qLv = 1, npcName = "High-rank Officer",      npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(919.44, 129.56, 33436.04) },
-        { min = 1325, max = 1349, mob = "Ship Officer",      qName = "ShipQuest2",        qLv = 2, npcName = "High-rank Officer",      npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(1036.02, 181.44, 33315.73) },
-        { min = 1350, max = 1374, mob = "Arctic Warrior",    qName = "FrostQuest",        qLv = 1, npcName = "Frost Quest Giver",      npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5966.25, 77.47, -6248.40) },
-        { min = 1375, max = 1424, mob = "Snow Lurker",       qName = "FrostQuest",        qLv = 2, npcName = "Frost Quest Giver",      npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5407.07, 69.19, -6880.88) },
-        { min = 1425, max = 1449, mob = "Sea Soldier",       qName = "ForgottenQuest",    qLv = 1, npcName = "Forgotten Quest Giver",  npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3028.22, 64.67, -9775.43) },
-        { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, npcName = "Forgotten Quest Giver",  npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3262.00, 298.69, -10552.52) },
-    },
-    [3] = {
-        { min = 1500, max = 1524, mob = "Pirate Millionaire",    qName = "PiratePortQuest",     qLv = 1, npcName = "Pirate Port Quest Giver",      npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-245.99, 47.31, 5584.10) },
-        { min = 1525, max = 1574, mob = "Pistol Billionaire",    qName = "PiratePortQuest",     qLv = 2, npcName = "Pirate Port Quest Giver",      npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-187.33, 86.24, 6013.51) },
-        { min = 1575, max = 1599, mob = "Dragon Crew Warrior",   qName = "AmazonQuest",         qLv = 1, npcName = "Dragon Crew Quest Giver",      npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6141.14, 51.35, -1340.74) },
-        { min = 1600, max = 1624, mob = "Dragon Crew Archer",    qName = "AmazonQuest",         qLv = 2, npcName = "Dragon Crew Quest Giver",      npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6616.42, 441.77, 446.05) },
-        { min = 1625, max = 1649, mob = "Hydra Enforcer",        qName = "AmazonQuest2",        qLv = 1, npcName = "Hydra Town Quest Giver",       npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4685.26, 735.81, 815.34) },
-        { min = 1650, max = 1699, mob = "Venomous Assailant",    qName = "AmazonQuest2",        qLv = 2, npcName = "Hydra Town Quest Giver",       npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4729.09, 590.44, -36.98) },
-        { min = 1700, max = 1724, mob = "Marine Commodore",      qName = "MarineTreeIsland",    qLv = 1, npcName = "Marine Tree Quest Giver",      npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(2286.01, 73.13, -7159.80) },
-        { min = 1725, max = 1774, mob = "Marine Rear Admiral",   qName = "MarineTreeIsland",    qLv = 2, npcName = "Marine Tree Quest Giver",      npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(3656.77, 160.52, -7001.60) },
-        { min = 1775, max = 1799, mob = "Fishman Raider",        qName = "DeepForestIsland3",   qLv = 1, npcName = "Deep Forest Quest Giver",      npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10407.53, 331.76, -8368.52) },
-        { min = 1800, max = 1824, mob = "Fishman Captain",       qName = "DeepForestIsland3",   qLv = 2, npcName = "Deep Forest Quest Giver",      npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10994.70, 332.00, -8940.31) },
-        { min = 1825, max = 1849, mob = "Forest Pirate",         qName = "DeepForestIsland",    qLv = 1, npcName = "Turtle Adventure Quest Giver", npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13274.48, 332.38, -7769.58) },
-        { min = 1850, max = 1899, mob = "Mythological Pirate",   qName = "DeepForestIsland",    qLv = 2, npcName = "Turtle Adventure Quest Giver", npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13680.61, 501.08, -6991.19) },
-        { min = 1900, max = 1924, mob = "Jungle Pirate",         qName = "DeepForestIsland2",   qLv = 1, npcName = "Muskets Quest Giver",          npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-12256.16, 331.74, -10485.84) },
-        { min = 1925, max = 1974, mob = "Musketeer Pirate",      qName = "DeepForestIsland2",   qLv = 2, npcName = "Muskets Quest Giver",          npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-13457.90, 391.55, -9859.18) },
-        { min = 1975, max = 1999, mob = "Reborn Skeleton",       qName = "HauntedQuest1",       qLv = 1, npcName = "Haunted Castle Quest Giver 1", npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-8763.72, 165.72, 6159.86) },
-        { min = 2000, max = 2024, mob = "Living Zombie",         qName = "HauntedQuest1",       qLv = 2, npcName = "Haunted Castle Quest Giver 1", npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-10144.13, 138.63, 5838.09) },
-        { min = 2025, max = 2049, mob = "Demonic Soul",          qName = "HauntedQuest2",       qLv = 1, npcName = "Haunted Castle Quest Giver 2", npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9505.87, 172.10, 6158.99) },
-        { min = 2050, max = 2074, mob = "Posessed Mummy",       qName = "HauntedQuest2",       qLv = 2, npcName = "Haunted Castle Quest Giver 2", npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9582.02, 6.25, 6205.48) },
-        { min = 2075, max = 2099, mob = "Peanut Scout",          qName = "NutsIslandQuest",     qLv = 1, npcName = "Peanut Quest Giver",           npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-2143.24, 47.72, -10029.99) },
-        { min = 2100, max = 2124, mob = "Peanut President",      qName = "NutsIslandQuest",     qLv = 2, npcName = "Peanut Quest Giver",           npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-1859.35, 38.10, -10422.43) },
-        { min = 2125, max = 2149, mob = "Ice Cream Chef",        qName = "IceCreamIslandQuest", qLv = 1, npcName = "Ice Cream Quest Giver",        npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-872.25, 65.82, -10919.96) },
-        { min = 2150, max = 2199, mob = "Ice Cream Commander",   qName = "IceCreamIslandQuest", qLv = 2, npcName = "Ice Cream Quest Giver",        npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-558.06, 112.05, -11290.77) },
-        { min = 2200, max = 2224, mob = "Cookie Crafter",        qName = "CakeQuest1",          qLv = 1, npcName = "Cake Quest Giver 1",           npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-2374.14, 37.80, -12125.31) },
-        { min = 2225, max = 2249, mob = "Cake Guard",            qName = "CakeQuest1",          qLv = 2, npcName = "Cake Quest Giver 1",           npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-1598.31, 43.77, -12244.58) },
-        { min = 2250, max = 2274, mob = "Baking Staff",          qName = "CakeQuest2",          qLv = 1, npcName = "Cake Quest Giver 2",           npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-1887.81, 77.62, -12998.35) },
-        { min = 2275, max = 2299, mob = "Head Baker",            qName = "CakeQuest2",          qLv = 2, npcName = "Cake Quest Giver 2",           npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-2216.19, 82.88, -12869.29) },
-        { min = 2300, max = 2324, mob = "Cocoa Warrior",         qName = "ChocQuest1",          qLv = 1, npcName = "Chocolate Quest Giver 1",      npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(-21.55, 80.57, -12352.39) },
-        { min = 2325, max = 2349, mob = "Chocolate Bar Battler", qName = "ChocQuest1",          qLv = 2, npcName = "Chocolate Quest Giver 1",      npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(582.59, 77.19, -12463.16) },
-        { min = 2350, max = 2374, mob = "Sweet Thief",           qName = "ChocQuest2",          qLv = 1, npcName = "Chocolate Quest Giver 2",      npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(165.19, 76.06, -12600.84) },
-        { min = 2375, max = 2399, mob = "Candy Rebel",           qName = "ChocQuest2",          qLv = 2, npcName = "Chocolate Quest Giver 2",      npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(134.87, 77.25, -12876.54) },
-        { min = 2400, max = 2424, mob = "Candy Pirate",          qName = "CandyQuest1",         qLv = 1, npcName = "Candy Cane Quest Giver",       npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-1310.50, 26.02, -14562.40) },
-        { min = 2425, max = 2449, mob = "Snow Demon",            qName = "CandyQuest1",         qLv = 2, npcName = "Candy Cane Quest Giver",       npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-880.20, 71.25, -14538.61) },
-        { min = 2450, max = 2474, mob = "Isle Outlaw",           qName = "TikiQuest1",          qLv = 1, npcName = "Tiki Quest Giver 1",           npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16442.81, 116.14, -264.46) },
-        { min = 2475, max = 2499, mob = "Island Boy",            qName = "TikiQuest1",          qLv = 2, npcName = "Tiki Quest Giver 1",           npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16901.26, 84.07, -192.89) },
-        { min = 2500, max = 2524, mob = "Sun-kissed Warrior",    qName = "TikiQuest2",          qLv = 1, npcName = "Tiki Quest Giver 2",           npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16347.00, 64.00, 984.00) },
-        { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, npcName = "Tiki Quest Giver 2",           npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16341.90, 88.00, 1127.67) },
-        { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, npcName = "Tiki Quest Giver 3",           npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16521.06, 106.09, 1488.78) },
-        { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, npcName = "Tiki Quest Giver 3",           npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16850.00, 108.00, 1620.00) },
-        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, npcName = "Submerged Quest Giver 1",      npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(11019.00, -2146.00, 9342.00) },
-        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, npcName = "Submerged Quest Giver 1",      npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(10808.00, -2030.00, 9364.00) },
-        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, npcName = "Submerged Quest Giver 2",      npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(10750.00, -2086.00, 10280.00) },
-        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, npcName = "Submerged Quest Giver 2",      npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(11020.00, -2086.00, 10180.00) },
-        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, npcName = "Submerged Quest Giver 3",      npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(10920.00, -2086.00, 10850.00) },
-        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, npcName = "Submerged Quest Giver 3",      npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(11120.00, -2086.00, 11020.00) },
-    }
-}
-
-local WaypointsBySea = {
-    [1] = {
-        ["Starter Island"]   = CFrame.new(1071, 16, 1426),
-        ["Jungle"]           = CFrame.new(-1612, 37, 149),
-        ["Pirate Village"]   = CFrame.new(-1181, 5, 3803),
-        ["Desert"]           = CFrame.new(944, 21, 4373),
-        ["Frozen Village"]   = CFrame.new(1347, 104, -1319),
-        ["Marineford"]       = CFrame.new(-4914, 51, 4281),
-        ["Skylands"]         = CFrame.new(-4869, 733, -2667),
-        ["Prison"]           = CFrame.new(4875, 6, 734),
-        ["Colosseum"]        = CFrame.new(-1427, 7, -2792),
-        ["Magma Village"]    = CFrame.new(-5247, 13, 8504),
-        ["Underwater City"]  = CFrame.new(61163, 12, 1819),
-        ["Fountain City"]    = CFrame.new(5127, 59, 4105),
-    },
-    [2] = {
-        ["Kingdom of Rose"]  = CFrame.new(-429, 73, 1836),
-        ["Cafe"]             = CFrame.new(-380, 77, 255),
-        ["Green Zone"]       = CFrame.new(-2448, 73, -3210),
-        ["Graveyard"]        = CFrame.new(-5411, 49, -721),
-        ["Snow Mountain"]    = CFrame.new(753, 408, -5274),
-        ["Hot and Cold"]     = CFrame.new(-5924, 16, -5096),
-        ["Cursed Ship"]      = CFrame.new(923, 126, 32852),
-        ["Ice Castle"]       = CFrame.new(5400, 28, -6236),
-        ["Forgotten Island"] = CFrame.new(-3032, 318, -10075),
-    },
-    [3] = {
-        ["Port Town"]         = CFrame.new(-290, 44, 5368),
-        ["Hydra Island"]      = CFrame.new(5749, 611, -276),
-        ["Great Tree"]        = CFrame.new(2681, 1682, -7190),
-        ["Floating Turtle"]   = CFrame.new(-13274, 532, -7579),
-        ["Castle on the Sea"] = CFrame.new(-5075, 315, -3150),
-        ["Haunted Castle"]    = CFrame.new(-9515, 164, 5786),
-        ["Sea of Treats"]     = CFrame.new(-2122, 53, -10185),
-        ["Tiki Outpost"]      = CFrame.new(-16547, 61, -173),
-        ["Submerged Island"]  = CFrame.new(10655, -2018, 9254),
-    }
-}
-
-local function stripMobLevel(rawName)
-    if type(rawName) ~= "string" then return "" end
-    local clean = string.gsub(rawName, "%s*%[Lv%.%s*%d+%]%s*$", "")
-    clean = string.gsub(clean, "^%s+", "")
-    clean = string.gsub(clean, "%s+$", "")
-    return clean
+local function getHumanoid()
+    local char = LocalPlayer.Character
+    return char and char:FindFirstChildOfClass("Humanoid")
 end
 
-local LiveCalibratedStats = { npcs = 0, mobs = 0 }
-
-local function calibrateLiveCoordinates(exportReport)
-    local seaQuests = QuestTable[CurrentSea] or QuestTable[1]
-    local liveNpcs = {}
-    local liveMobSpawns = {}
-
-    for _, folder in ipairs({ ReplicatedStorage:FindFirstChild("NPCs"), workspace:FindFirstChild("NPCs") }) do
-        if folder then
-            for _, npc in ipairs(folder:GetChildren()) do
-                local nHrp = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart or npc:FindFirstChildWhichIsA("BasePart")
-                if nHrp then
-                    liveNpcs[npc.Name] = nHrp.Position
-                end
-            end
-        end
-    end
-
-    local wo = workspace:FindFirstChild("_WorldOrigin")
-    local es = wo and wo:FindFirstChild("EnemySpawns")
-    if es then
-        for _, sp in ipairs(es:GetChildren()) do
-            local mName = stripMobLevel(sp.Name)
-            local cf = nil
-            if sp:IsA("BasePart") then
-                cf = sp.CFrame
-            elseif sp:IsA("Model") then
-                local pp = sp.PrimaryPart or sp:FindFirstChildWhichIsA("BasePart")
-                if pp then cf = pp.CFrame end
-            end
-            if cf and mName ~= "" then
-                liveMobSpawns[mName] = liveMobSpawns[mName] or {}
-                table.insert(liveMobSpawns[mName], cf.Position)
-            end
-        end
-    end
-
-    local enemiesFolder = workspace:FindFirstChild("Enemies")
-    if enemiesFolder then
-        for _, mob in ipairs(enemiesFolder:GetChildren()) do
-            local mName = stripMobLevel(mob.Name)
-            local mHrp = mob:FindFirstChild("HumanoidRootPart")
-            if mHrp and mName ~= "" then
-                liveMobSpawns[mName] = liveMobSpawns[mName] or {}
-                table.insert(liveMobSpawns[mName], mHrp.Position)
-            end
-        end
-    end
-
-    local updatedNpcCount, updatedMobCount = 0, 0
-    for _, q in ipairs(seaQuests) do
-        if q.npcName and liveNpcs[q.npcName] then
-            q.npcPos = liveNpcs[q.npcName]
-            updatedNpcCount = updatedNpcCount + 1
-        end
-        local spawns = liveMobSpawns[q.mob]
-        if spawns and #spawns > 0 then
-            local sum, count = Vector3.zero, 0
-            for _, p in ipairs(spawns) do
-                if (p - q.mobPos).Magnitude <= 600 then
-                    sum = sum + p
-                    count = count + 1
-                end
-            end
-            if count > 0 then
-                q.mobPos = sum / count
-                updatedMobCount = updatedMobCount + 1
-            end
-        end
-    end
-
-    LiveCalibratedStats.npcs = updatedNpcCount
-    LiveCalibratedStats.mobs = updatedMobCount
-
-    if exportReport then
-        local reportLines = {
-            string.format("=== BLOX FRUITS LIVE COORDS (SEA %d | PlaceId: %d) ===", CurrentSea, game.PlaceId)
-        }
-        local char = LocalPlayer.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            table.insert(reportLines, string.format("MyPos = Vector3.new(%.2f, %.2f, %.2f)", hrp.Position.X, hrp.Position.Y, hrp.Position.Z))
-        end
-        for _, q in ipairs(seaQuests) do
-            table.insert(reportLines, string.format(
-                "[Lv.%d-%d] %s | NPC(%s)=Vector3.new(%.2f, %.2f, %.2f) | MOB=Vector3.new(%.2f, %.2f, %.2f)",
-                q.min, q.max, q.mob, tostring(q.npcName),
-                q.npcPos.X, q.npcPos.Y, q.npcPos.Z,
-                q.mobPos.X, q.mobPos.Y, q.mobPos.Z
-            ))
-        end
-        local reportText = table.concat(reportLines, "\n")
-        print(reportText)
-        if setclipboard then pcall(setclipboard, reportText) end
-        if writefile then pcall(writefile, "Spooky_Live_Coords.txt", reportText) end
-        if _G.Spooky_Log then
-            _G.Spooky_Log(string.format("Scanned %d NPCs & %d Camps (Copied!)", updatedNpcCount, updatedMobCount))
-        end
-    end
+local function getPlayerLevel()
+    local data = LocalPlayer:FindFirstChild("Data")
+    local lvl = data and data:FindFirstChild("Level")
+    return lvl and tonumber(lvl.Value) or 1
 end
 
-task.spawn(function()
-    calibrateLiveCoordinates(false)
-    if _G.Spooky_Log and (LiveCalibratedStats.npcs > 0 or LiveCalibratedStats.mobs > 0) then
-        _G.Spooky_Log(string.format("Live Sync: %d NPCs, %d Mobs", LiveCalibratedStats.npcs, LiveCalibratedStats.mobs))
+local function equipWeaponByMode(mode)
+    local char = LocalPlayer.Character
+    local hum = getHumanoid()
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if not char or not hum or not bp then return nil end
+
+    -- Nếu đang cầm đúng loại thì giữ nguyên
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") and (tool.ToolTip == mode or mode == "Any") then
+            return tool
+        end
     end
-    local npcFolder = workspace:FindFirstChild("NPCs")
-    if npcFolder then
-        registerConnection(npcFolder.ChildAdded:Connect(function()
-            task.delay(0.5, function()
-                if isCurrentSession() then calibrateLiveCoordinates(false) end
-            end)
-        end))
-    end
-end)
 
--- ------------------------------------------
--- 3. CÁC HÀM CHỌN NHIỆM VỤ & CHUYỂN SEA
--- ------------------------------------------
-local submergedFallbackActive = false
-local submergedWaitStart = 0
-local lastSubmarineInvoke = 0
-
-local function selectQuestForPlayer()
-    local seaQuests = QuestTable[CurrentSea] or QuestTable[1]
-    local lv = 1
-    pcall(function()
-        lv = LocalPlayer.Data.Level.Value
-    end)
-
-    if CurrentSea == 3 and lv >= 2600 and submergedFallbackActive then
-        for _, q in ipairs(seaQuests) do
-            if q.qName == "TikiQuest3" and q.qLv == 2 then
-                return q
+    for _, tool in ipairs(bp:GetChildren()) do
+        if tool:IsA("Tool") then
+            if mode == "Any" or tool.ToolTip == mode then
+                pcall(function() hum:EquipTool(tool) end)
+                return tool
             end
         end
     end
 
-    for _, q in ipairs(seaQuests) do
-        if lv >= q.min and lv <= q.max then
-            return q
-        end
-    end
-    return seaQuests[#seaQuests]
-end
-
-local function readQuestFromGui(questGui)
-    if not (questGui and questGui.Visible) then return nil end
-    local container = questGui:FindFirstChild("Container")
-    local qTitle = container and container:FindFirstChild("QuestTitle")
-    local titleLbl = qTitle and qTitle:FindFirstChild("Title")
-    if not (titleLbl and type(titleLbl.Text) == "string" and titleLbl.Text ~= "") then
-        return nil
-    end
-
-    local seaQuests = QuestTable[CurrentSea] or QuestTable[1]
-    for _, q in ipairs(seaQuests) do
-        if string.find(titleLbl.Text, q.mob, 1, true) then
-            return q
+    -- Fallback: cầm bất kỳ vũ khí đánh nào
+    for _, tool in ipairs(bp:GetChildren()) do
+        if tool:IsA("Tool") and (tool.ToolTip == "Melee" or tool.ToolTip == "Sword" or tool.ToolTip == "Blox Fruit") then
+            pcall(function() hum:EquipTool(tool) end)
+            return tool
         end
     end
     return nil
 end
 
-local seaTransferStart = 0
-local lastSeaTransferInvoke = 0
-local seaTransferBlocked = false
-
-local function processOverLevelSeaTransfer()
-    if not FeatureStates["AutoSeaTravel"] or seaTransferBlocked then
-        return false
-    end
-
-    local lv = 1
-    pcall(function()
-        lv = LocalPlayer.Data.Level.Value
-    end)
-
-    local remoteCmd = nil
-    local destSea = CurrentSea
-    if CurrentSea == 1 and lv >= 700 then
-        remoteCmd = "TravelDressrosa"
-        destSea = 2
-    elseif CurrentSea == 2 and lv >= 1500 then
-        remoteCmd = "TravelZou"
-        destSea = 3
-    end
-
-    if not remoteCmd then
-        seaTransferStart = 0
-        return false
-    end
-
-    if seaTransferStart == 0 then
-        seaTransferStart = os.clock()
-        if _G.Spooky_Log then
-            _G.Spooky_Log(string.format("Lv.%d -> Moving to Sea %d...", lv, destSea))
-        end
-    end
-
-    if os.clock() - seaTransferStart > 6.0 then
-        seaTransferBlocked = true
-        if _G.Spooky_Log then
-            _G.Spooky_Log("Sea " .. destSea .. " locked -> Farming Sea " .. CurrentSea)
-        end
-        return false
-    end
-
-    if os.clock() - lastSeaTransferInvoke >= 2.0 then
-        lastSeaTransferInvoke = os.clock()
-        pcall(function()
-            ReplicatedStorage.Remotes.CommF_:InvokeServer(remoteCmd)
-        end)
-    end
-    return true
-end
-
-local function processSubmergedWarp(hrp, quest)
-    if CurrentSea ~= 3 or quest.npcPos.Y >= -500 then
-        submergedWaitStart = 0
-        return false
-    end
-    if hrp.Position.Y < -500 then
-        submergedWaitStart = 0
-        return false
-    end
-
-    if submergedWaitStart == 0 then
-        submergedWaitStart = os.clock()
-    end
-
-    if os.clock() - submergedWaitStart > 5.0 then
-        submergedWaitStart = 0
-        submergedFallbackActive = true
-        if _G.Spooky_Log then
-            _G.Spooky_Log("Submerged locked -> Tiki Outpost")
-        end
-        return true
-    end
-
-    if os.clock() - lastSubmarineInvoke >= 1.5 then
-        lastSubmarineInvoke = os.clock()
-        pcall(function()
-            ReplicatedStorage.Remotes.CommF_:InvokeServer("SubmarineWorker", "SubmergedIsland")
-        end)
-        pcall(function()
-            ReplicatedStorage.Remotes.CommF_:InvokeServer("TravelToSubmergedIsland")
-        end)
-    end
-    return true
-end
-
--- ==========================================
--- CÁC HÀM XỬ LÝ TIỆN ÍCH KHÁC (ANTI-IDLE, MOVE, FLIGHT, COMBAT)
--- ==========================================
-
--- 1. Anti-Idle (Chống văng AFK)
-local function setAntiIdle(enabled)
-    disconnectConnection("AntiIdle")
-    if enabled then
-        bindConnection("AntiIdle", LocalPlayer.Idled:Connect(function()
-            if FeatureStates["AntiIdle"] then
-                VirtualUser:CaptureController()
-                VirtualUser:ClickButton2(Vector2.new())
-            end
-        end))
-    end
-end
-
--- 2. JumpPower & WalkSpeed
-local function updatePhysicsLoop()
-    local needLoop = FeatureStates["JumpPower"] or FeatureStates["WalkSpeed"]
-    if not needLoop then
-        disconnectConnection("PhysicsLoop")
-        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if hum then
-            if not FeatureStates["JumpPower"] then hum.JumpPower = 50 end
-            if not FeatureStates["WalkSpeed"] then hum.WalkSpeed = 16 end
-        end
-        return
-    end
-
-    if not Connections["PhysicsLoop"] then
-        bindConnection("PhysicsLoop", RunService.Heartbeat:Connect(function()
-            local char = LocalPlayer.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not hum then return end
-            if FeatureStates["JumpPower"] then
-                hum.UseJumpPower = true
-                hum.JumpPower = StudioConfig.JumpPower
-            end
-            if FeatureStates["WalkSpeed"] then
-                hum.WalkSpeed = StudioConfig.WalkSpeed
-            end
-        end))
-    end
-end
-
--- 3. Air Jump (Nhảy vô hạn trên không)
-local function setAirJump(enabled)
-    disconnectConnection("AirJump")
-    if enabled then
-        bindConnection("AirJump", UserInputService.JumpRequest:Connect(function()
-            if FeatureStates["AirJump"] then
-                local char = LocalPlayer.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    hum:ChangeState(Enum.HumanoidStateType.Jumping)
-                end
-            end
-        end))
-    end
-end
-
--- 4. NoClip (Xuyên vật cản)
-local function updateNoClipLoop()
-    local needNoClip = FeatureStates["NoClip"] or FeatureStates["AutoQuest"] or FeatureStates["FarmLevel"] or FeatureStates["AutoCollect"] or FeatureStates["Flight"] or (activeFarmTween ~= nil)
-    if not needNoClip then
-        disconnectConnection("NoClip")
-        local char = LocalPlayer.Character
-        if char then
-            for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
-                    part.CanCollide = true
-                end
-            end
-        end
-        return
-    end
-
-    if not Connections["NoClip"] then
-        bindConnection("NoClip", RunService.Stepped:Connect(function()
-            local char = LocalPlayer.Character
-            if char then
-                for _, part in ipairs(char:GetDescendants()) do
-                    if part:IsA("BasePart") and part.CanCollide then
-                        part.CanCollide = false
-                    end
-                end
-            end
-        end))
-    end
-end
-
--- 5. Flight (Bay tự do 3D mượt trên Mobile & PC)
-local cachedControlModule = nil
-local function getControlModule()
-    if cachedControlModule then return cachedControlModule end
-    pcall(function()
-        local ps = LocalPlayer:FindFirstChild("PlayerScripts")
-        local pm = ps and ps:FindFirstChild("PlayerModule")
-        local cm = pm and pm:FindFirstChild("ControlModule")
-        if cm then
-            cachedControlModule = require(cm)
-        end
-    end)
-    return cachedControlModule
-end
-
-local function setFlight(enabled)
-    disconnectConnection("Flight")
-    disconnectConnection("FlightJump")
-    isFlightJumpHeld = false
-    updateNoClipLoop()
-
+local function ensureBusoHaki()
     local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-    if not enabled then
-        if hrp then
-            if hrp:FindFirstChild("SpookyFlyBV") then hrp.SpookyFlyBV:Destroy() end
-            if hrp:FindFirstChild("SpookyFlyBG") then hrp.SpookyFlyBG:Destroy() end
-            pcall(function()
-                hrp.AssemblyLinearVelocity = Vector3.zero
-                hrp.AssemblyAngularVelocity = Vector3.zero
-            end)
-        end
-        if hum then
-            hum.PlatformStand = false
-        end
-        return
+    if char and not char:FindFirstChild("HasBuso") then
+        invokeCommF("Buso")
     end
-
-    if FeatureStates["FarmLevel"] then setFeatureState("FarmLevel", false, true) end
-    if FeatureStates["AutoQuest"] then setFeatureState("AutoQuest", false, true) end
-    clearPilot()
-
-    bindConnection("FlightJump", UserInputService.JumpRequest:Connect(function()
-        if FeatureStates["Flight"] then
-            isFlightJumpHeld = true
-            task.delay(0.22, function()
-                isFlightJumpHeld = false
-            end)
-        end
-    end))
-
-    bindConnection("Flight", RunService.RenderStepped:Connect(function()
-        if not FeatureStates["Flight"] then return end
-        local c = LocalPlayer.Character
-        local root = c and c:FindFirstChild("HumanoidRootPart")
-        local h = c and c:FindFirstChildOfClass("Humanoid")
-        local cam = workspace.CurrentCamera
-        if not (root and h and cam) then return end
-
-        h.PlatformStand = true
-        pcall(function()
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-        end)
-
-        local bv = root:FindFirstChild("SpookyFlyBV")
-        if not bv then
-            bv = Instance.new("BodyVelocity")
-            bv.Name = "SpookyFlyBV"
-            bv.MaxForce = Vector3.new(100000, 100000, 100000)
-            bv.Velocity = Vector3.zero
-            bv.Parent = root
-        end
-
-        local bg = root:FindFirstChild("SpookyFlyBG")
-        if not bg then
-            bg = Instance.new("BodyGyro")
-            bg.Name = "SpookyFlyBG"
-            bg.MaxTorque = Vector3.new(100000, 100000, 100000)
-            bg.P = 90000
-            bg.Parent = root
-        end
-
-        local flatLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
-        if flatLook.Magnitude > 0.01 then
-            bg.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
-        end
-
-        local moveVec = Vector3.zero
-        local cm = getControlModule()
-        if cm and cm.GetMoveVector then
-            local ok, vec = pcall(function() return cm:GetMoveVector() end)
-            if ok and typeof(vec) == "Vector3" then
-                moveVec = vec
-            end
-        end
-
-        if moveVec.Magnitude < 0.01 and not UserInputService:GetFocusedTextBox() then
-            local x, z = 0, 0
-            if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then z = z - 1 end
-            if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then z = z + 1 end
-            if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then x = x - 1 end
-            if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then x = x + 1 end
-            moveVec = Vector3.new(x, 0, z)
-        end
-
-        local vertical = 0
-        if isFlightJumpHeld or h.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
-            vertical = vertical + 1
-        end
-        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
-            vertical = vertical - 1
-        end
-
-        local forward = -moveVec.Z
-        local right = moveVec.X
-        local wishDir = (cam.CFrame.LookVector * forward) + (cam.CFrame.RightVector * right) + Vector3.new(0, vertical, 0)
-
-        if wishDir.Magnitude > 0.01 then
-            bv.Velocity = wishDir.Unit * (StudioConfig.FlySpeed or 60)
-        else
-            bv.Velocity = Vector3.zero
-        end
-    end))
 end
 
--- 6. Trang bị vũ khí & Haki
-local function equipSelectedWeapon(char)
-    local wanted = StudioConfig.Weapon
-    if wanted == "Fruit" then wanted = "Blox Fruit" end
+local function ensureKenHaki()
+    local char = LocalPlayer.Character
+    if char and not char:FindFirstChild("HasKen") then
+        fireCommE("Ken", true)
+    end
+end
 
-    local equipped = char:FindFirstChildOfClass("Tool")
-    if equipped and equipped.ToolTip == wanted then return end
+-- Smooth Tween + Anti-Gravity Stabilizer
+local function tweenToCFrame(targetCF, customSpeed)
+    local hrp = getHRP()
+    local hum = getHumanoid()
+    if not hrp or not hum or hum.Health <= 0 or not targetCF then return end
 
-    for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
-        if tool:IsA("Tool") and tool.ToolTip == wanted then
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum then hum:EquipTool(tool) end
+    if FeatureStates["TeleportBypass"] then
+        -- Bypass step ngắn chống giật lùi khi khoảng cách xa
+        local dist = (hrp.Position - targetCF.Position).Magnitude
+        if dist > 450 then
+            pcall(function()
+                hrp.CFrame = targetCF
+                hrp.AssemblyLinearVelocity = Vector3.zero
+            end)
             return
         end
     end
+
+    local bv = hrp:FindFirstChild("SpookyBodyVel")
+    if not bv then
+        bv = Instance.new("BodyVelocity")
+        bv.Name = "SpookyBodyVel"
+        bv.MaxForce = Vector3.new(9e4, 9e4, 9e4)
+        bv.Velocity = Vector3.zero
+        bv.Parent = hrp
+    end
+
+    local dist = (hrp.Position - targetCF.Position).Magnitude
+    if dist <= 18 then
+        if ActiveTween then
+            pcall(function() ActiveTween:Cancel() end)
+            ActiveTween = nil
+        end
+        hrp.CFrame = targetCF
+        return
+    end
+
+    local speed = math.max(50, customSpeed or Config.TweenSpeed or 300)
+    local duration = dist / speed
+    if ActiveTween then
+        pcall(function() ActiveTween:Cancel() end)
+    end
+    ActiveTween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCF })
+    ActiveTween:Play()
 end
 
-local function ensureBusoHaki(char)
-    if not char:FindFirstChild("HasBuso") then
+-- Fast Attack Engine (Hỗ trợ cả Net RegisterAttack/RegisterHit mới & VirtualUser)
+local lastFastAttack = 0
+local function performFastAttack()
+    if tick() - lastFastAttack < 0.065 then return end
+    lastFastAttack = tick()
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:Button1Down(Vector2.new(1280, 672))
+    end)
+
+    -- Hỗ trợ Blox Fruits Net Module (U20-U24+)
+    pcall(function()
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        if net then
+            local regAttack = net:FindFirstChild("RE/RegisterAttack")
+            local regHit = net:FindFirstChild("RE/RegisterHit")
+            local enemies = Workspace:FindFirstChild("Enemies")
+            local hrp = getHRP()
+            if regAttack and regHit and enemies and hrp then
+                local targets = {}
+                local mainPart = nil
+                for _, mob in ipairs(enemies:GetChildren()) do
+                    local mHum = mob:FindFirstChildOfClass("Humanoid")
+                    local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                    if mHum and mRoot and mHum.Health > 0 and (mRoot.Position - hrp.Position).Magnitude <= 65 then
+                        if not mainPart then mainPart = mRoot end
+                        table.insert(targets, { mob, mRoot })
+                    end
+                end
+                if #targets > 0 and mainPart then
+                    regAttack:FireServer(0.05)
+                    regHit:FireServer(mainPart, targets)
+                end
+            end
+        end
+    end)
+end
+
+-- Bring Mobs Engine
+local function bringEnemiesTo(centerPos, targetNameFilter)
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if not enemies or not centerPos then return end
+    pcall(function()
+        if sethiddenproperty then
+            sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
+        end
+    end)
+    local radius = Config.BringRadius or 260
+    for _, mob in ipairs(enemies:GetChildren()) do
+        local mHum = mob:FindFirstChildOfClass("Humanoid")
+        local mRoot = mob:FindFirstChild("HumanoidRootPart")
+        if mHum and mRoot and mHum.Health > 0 then
+            if (not targetNameFilter or mob.Name == targetNameFilter) and (mRoot.Position - centerPos).Magnitude <= radius then
+                pcall(function()
+                    mRoot.CFrame = CFrame.new(centerPos)
+                    mRoot.CanCollide = false
+                    mRoot.AssemblyLinearVelocity = Vector3.zero
+                    if mHum:FindFirstChild("Animator") then
+                        mHum.WalkSpeed = 0
+                        mHum.JumpPower = 0
+                    end
+                end)
+            end
+        end
+    end
+end
+
+-- ============================================================================
+-- 11. DỮ LIỆU QUEST THEO CẤP ĐỘ (SEA 1 - SEA 2 - SEA 3)
+-- ============================================================================
+local function getLevelQuestInfo()
+    local lvl = getPlayerLevel()
+    if World1 then
+        if lvl < 10 then
+            return "BanditQuest1", 1, "Bandit", CFrame.new(1059, 16, 1549), CFrame.new(1145, 17, 1634)
+        elseif lvl < 15 then
+            return "JungleQuest", 1, "Monkey", CFrame.new(-1598, 36, 153), CFrame.new(-1448, 67, 11)
+        elseif lvl < 30 then
+            return "JungleQuest", 2, "Gorilla", CFrame.new(-1598, 36, 153), CFrame.new(-1129, 40, -525)
+        elseif lvl < 40 then
+            return "BuggyQuest1", 1, "Pirate", CFrame.new(-1141, 4, 3831), CFrame.new(-1103, 13, 3896)
+        elseif lvl < 60 then
+            return "BuggyQuest1", 2, "Brute", CFrame.new(-1141, 4, 3831), CFrame.new(-1140, 14, 4322)
+        elseif lvl < 75 then
+            return "DesertQuest", 1, "Desert Bandit", CFrame.new(894, 6, 4392), CFrame.new(924, 6, 4481)
+        elseif lvl < 90 then
+            return "DesertQuest", 2, "Desert Officer", CFrame.new(894, 6, 4392), CFrame.new(1608, 8, 4371)
+        elseif lvl < 100 then
+            return "SnowQuest", 1, "Snow Bandit", CFrame.new(1389, 88, -1298), CFrame.new(1354, 87, -1393)
+        elseif lvl < 120 then
+            return "SnowQuest", 2, "Snowman", CFrame.new(1389, 88, -1298), CFrame.new(1201, 144, -1550)
+        elseif lvl < 150 then
+            return "MarineQuest2", 1, "Chief Petty Officer", CFrame.new(-5039, 27, 4324), CFrame.new(-4881, 22, 4273)
+        elseif lvl < 175 then
+            return "SkyQuest", 1, "Sky Bandit", CFrame.new(-4839, 717, -2619), CFrame.new(-4953, 295, -2899)
+        elseif lvl < 190 then
+            return "SkyQuest", 2, "Dark Master", CFrame.new(-4839, 717, -2619), CFrame.new(-5259, 391, -2229)
+        elseif lvl < 210 then
+            return "PrisonerQuest", 1, "Prisoner", CFrame.new(5308, 1, 475), CFrame.new(5098, 0, 474)
+        elseif lvl < 250 then
+            return "PrisonerQuest", 2, "Dangerous Prisoner", CFrame.new(5308, 1, 475), CFrame.new(5654, 15, 866)
+        elseif lvl < 275 then
+            return "ColosseumQuest", 1, "Toga Warrior", CFrame.new(-1580, 6, -2986), CFrame.new(-1820, 51, -2740)
+        elseif lvl < 300 then
+            return "ColosseumQuest", 2, "Gladiator", CFrame.new(-1580, 6, -2986), CFrame.new(-1292, 56, -3339)
+        elseif lvl < 325 then
+            return "MagmaQuest", 1, "Military Soldier", CFrame.new(-5313, 12, 8515), CFrame.new(-5411, 11, 8454)
+        elseif lvl < 375 then
+            return "MagmaQuest", 2, "Military Spy", CFrame.new(-5313, 12, 8515), CFrame.new(-5802, 86, 8828)
+        elseif lvl < 400 then
+            return "FishmanQuest", 1, "Fishman Warrior", CFrame.new(61122, 18, 1569), CFrame.new(60878, 18, 1543)
+        elseif lvl < 450 then
+            return "FishmanQuest", 2, "Fishman Commando", CFrame.new(61122, 18, 1569), CFrame.new(61922, 18, 1493)
+        elseif lvl < 475 then
+            return "SkyExp1Quest", 1, "God's Guard", CFrame.new(-4721, 843, -1949), CFrame.new(-4710, 845, -1927)
+        elseif lvl < 525 then
+            return "SkyExp1Quest", 2, "Shanda", CFrame.new(-7859, 5544, -381), CFrame.new(-7678, 5566, -497)
+        elseif lvl < 550 then
+            return "SkyExp2Quest", 1, "Royal Squad", CFrame.new(-7906, 5634, -1411), CFrame.new(-7624, 5658, -1467)
+        elseif lvl < 625 then
+            return "SkyExp2Quest", 2, "Royal Soldier", CFrame.new(-7906, 5634, -1411), CFrame.new(-7836, 5645, -1790)
+        elseif lvl < 650 then
+            return "FountainQuest", 1, "Galley Pirate", CFrame.new(5259, 37, 4050), CFrame.new(5551, 78, 3930)
+        else
+            return "FountainQuest", 2, "Galley Captain", CFrame.new(5259, 37, 4050), CFrame.new(5441, 42, 4950)
+        end
+    elseif World2 then
+        if lvl < 725 then
+            return "Area1Quest", 1, "Raider", CFrame.new(-429, 71, 1836), CFrame.new(-728, 52, 2345)
+        elseif lvl < 775 then
+            return "Area1Quest", 2, "Mercenary", CFrame.new(-429, 71, 1836), CFrame.new(-1004, 80, 1424)
+        elseif lvl < 800 then
+            return "Area2Quest", 1, "Swan Pirate", CFrame.new(638, 73, 918), CFrame.new(1068, 137, 1322)
+        elseif lvl < 875 then
+            return "Area2Quest", 2, "Factory Staff", CFrame.new(632, 73, 918), CFrame.new(73, 81, -27)
+        elseif lvl < 900 then
+            return "MarineQuest3", 1, "Marine Lieutenant", CFrame.new(-2440, 73, -3216), CFrame.new(-2821, 75, -3070)
+        elseif lvl < 950 then
+            return "MarineQuest3", 2, "Marine Captain", CFrame.new(-2440, 73, -3216), CFrame.new(-1861, 80, -3254)
+        elseif lvl < 975 then
+            return "ZombieQuest", 1, "Zombie", CFrame.new(-5497, 47, -795), CFrame.new(-5657, 78, -928)
+        elseif lvl < 1000 then
+            return "ZombieQuest", 2, "Vampire", CFrame.new(-5497, 47, -795), CFrame.new(-6037, 32, -1340)
+        elseif lvl < 1050 then
+            return "SnowMountainQuest", 1, "Snow Trooper", CFrame.new(609, 400, -5372), CFrame.new(549, 427, -5563)
+        elseif lvl < 1100 then
+            return "SnowMountainQuest", 2, "Winter Warrior", CFrame.new(609, 400, -5372), CFrame.new(1142, 475, -5199)
+        elseif lvl < 1125 then
+            return "IceSideQuest", 1, "Lab Subordinate", CFrame.new(-6064, 15, -4902), CFrame.new(-5707, 15, -4513)
+        elseif lvl < 1175 then
+            return "IceSideQuest", 2, "Horned Warrior", CFrame.new(-6064, 15, -4902), CFrame.new(-6341, 15, -5723)
+        elseif lvl < 1200 then
+            return "FireSideQuest", 1, "Magma Ninja", CFrame.new(-5428, 15, -5299), CFrame.new(-5449, 76, -5808)
+        elseif lvl < 1250 then
+            return "FireSideQuest", 2, "Lava Pirate", CFrame.new(-5428, 15, -5299), CFrame.new(-5213, 49, -4701)
+        elseif lvl < 1275 then
+            return "ShipQuest1", 1, "Ship Deckhand", CFrame.new(1037, 125, 32911), CFrame.new(1212, 150, 33059)
+        elseif lvl < 1300 then
+            return "ShipQuest1", 2, "Ship Engineer", CFrame.new(1037, 125, 32911), CFrame.new(919, 43, 32779)
+        elseif lvl < 1325 then
+            return "ShipQuest2", 1, "Ship Steward", CFrame.new(968, 125, 33244), CFrame.new(919, 129, 33436)
+        elseif lvl < 1350 then
+            return "ShipQuest2", 2, "Ship Officer", CFrame.new(968, 125, 33244), CFrame.new(1036, 181, 33315)
+        elseif lvl < 1375 then
+            return "FrostQuest", 1, "Arctic Warrior", CFrame.new(5667, 26, -6486), CFrame.new(5966, 62, -6179)
+        elseif lvl < 1425 then
+            return "FrostQuest", 2, "Snow Lurker", CFrame.new(5667, 26, -6486), CFrame.new(5407, 69, -6880)
+        elseif lvl < 1450 then
+            return "ForgottenQuest", 1, "Sea Soldier", CFrame.new(-3054, 235, -10142), CFrame.new(-3028, 64, -9775)
+        else
+            return "ForgottenQuest", 2, "Water Fighter", CFrame.new(-3054, 235, -10142), CFrame.new(-3352, 285, -10534)
+        end
+    else
+        -- World 3 (Sea 3)
+        if lvl < 1525 then
+            return "PiratePortQuest", 1, "Pirate Millionaire", CFrame.new(-290, 42, 5581), CFrame.new(-245, 47, 5584)
+        elseif lvl < 1575 then
+            return "PiratePortQuest", 2, "Pistol Billionaire", CFrame.new(-290, 42, 5581), CFrame.new(-187, 86, 6013)
+        elseif lvl < 1600 then
+            return "AmazonQuest", 1, "Dragon Crew Warrior", CFrame.new(5832, 51, -1101), CFrame.new(6141, 51, -1341)
+        elseif lvl < 1625 then
+            return "AmazonQuest", 2, "Dragon Crew Archer", CFrame.new(5832, 51, -1101), CFrame.new(6616, 441, 446)
+        elseif lvl < 1650 then
+            return "AmazonQuest2", 1, "Female Islander", CFrame.new(5446, 601, 749), CFrame.new(4685, 735, 815)
+        elseif lvl < 1700 then
+            return "AmazonQuest2", 2, "Giant Islander", CFrame.new(5446, 601, 749), CFrame.new(4729, 590, -36)
+        elseif lvl < 1725 then
+            return "MarineTreeIsland", 1, "Marine Commodore", CFrame.new(2180, 27, -6741), CFrame.new(2286, 73, -7159)
+        elseif lvl < 1775 then
+            return "MarineTreeIsland", 2, "Marine Rear Admiral", CFrame.new(2180, 27, -6741), CFrame.new(3656, 160, -7001)
+        elseif lvl < 1800 then
+            return "DeepForestIsland3", 1, "Fishman Raider", CFrame.new(-10581, 330, -8761), CFrame.new(-10407, 331, -8368)
+        elseif lvl < 1825 then
+            return "DeepForestIsland3", 2, "Fishman Captain", CFrame.new(-10581, 330, -8761), CFrame.new(-10994, 352, -9002)
+        elseif lvl < 1850 then
+            return "DeepForestIsland", 1, "Forest Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-13274, 332, -7769)
+        elseif lvl < 1900 then
+            return "DeepForestIsland", 2, "Mythological Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-13680, 501, -6991)
+        elseif lvl < 1925 then
+            return "DeepForestIsland2", 1, "Jungle Pirate", CFrame.new(-12680, 388, -9902), CFrame.new(-12256, 331, -10485)
+        elseif lvl < 1975 then
+            return "DeepForestIsland2", 2, "Musketeer Pirate", CFrame.new(-12680, 388, -9902), CFrame.new(-13457, 391, -9859)
+        elseif lvl < 2000 then
+            return "HauntedQuest1", 1, "Reborn Skeleton", CFrame.new(-9479, 141, 5566), CFrame.new(-8763, 165, 6159)
+        elseif lvl < 2025 then
+            return "HauntedQuest1", 2, "Living Zombie", CFrame.new(-9479, 141, 5566), CFrame.new(-10144, 138, 5838)
+        elseif lvl < 2050 then
+            return "HauntedQuest2", 1, "Demonic Soul", CFrame.new(-9516, 172, 6078), CFrame.new(-9505, 172, 6158)
+        elseif lvl < 2075 then
+            return "HauntedQuest2", 2, "Posessed Mummy", CFrame.new(-9516, 172, 6078), CFrame.new(-9582, 6, 6205)
+        elseif lvl < 2100 then
+            return "NutsIslandQuest", 1, "Peanut Scout", CFrame.new(-2104, 38, -10194), CFrame.new(-2143, 47, -10029)
+        elseif lvl < 2125 then
+            return "NutsIslandQuest", 2, "Peanut President", CFrame.new(-2104, 38, -10194), CFrame.new(-1859, 38, -10422)
+        elseif lvl < 2150 then
+            return "IceCreamIslandQuest", 1, "Ice Cream Chef", CFrame.new(-820, 65, -10965), CFrame.new(-872, 65, -10919)
+        elseif lvl < 2200 then
+            return "IceCreamIslandQuest", 2, "Ice Cream Commander", CFrame.new(-820, 65, -10965), CFrame.new(-558, 112, -11290)
+        elseif lvl < 2225 then
+            return "CakeQuest1", 1, "Cookie Crafter", CFrame.new(-2021, 37, -12028), CFrame.new(-2374, 37, -12125)
+        elseif lvl < 2250 then
+            return "CakeQuest1", 2, "Cake Guard", CFrame.new(-2021, 37, -12028), CFrame.new(-1598, 43, -12244)
+        elseif lvl < 2275 then
+            return "CakeQuest2", 1, "Baking Staff", CFrame.new(-1927, 37, -12842), CFrame.new(-1887, 77, -12998)
+        elseif lvl < 2300 then
+            return "CakeQuest2", 2, "Head Baker", CFrame.new(-1927, 37, -12842), CFrame.new(-2216, 82, -12869)
+        elseif lvl < 2325 then
+            return "ChocQuest1", 1, "Cocoa Warrior", CFrame.new(233, 29, -12201), CFrame.new(-21, 80, -12352)
+        elseif lvl < 2350 then
+            return "ChocQuest1", 2, "Chocolate Bar Battler", CFrame.new(233, 29, -12201), CFrame.new(582, 77, -12463)
+        elseif lvl < 2375 then
+            return "ChocQuest2", 1, "Sweet Thief", CFrame.new(150, 30, -12774), CFrame.new(165, 76, -12600)
+        elseif lvl < 2400 then
+            return "ChocQuest2", 2, "Candy Rebel", CFrame.new(150, 30, -12774), CFrame.new(134, 77, -12876)
+        elseif lvl < 2425 then
+            return "CandyQuest1", 1, "Candy Pirate", CFrame.new(-1150, 20, -14446), CFrame.new(-1310, 26, -14562)
+        elseif lvl < 2450 then
+            return "CandyQuest1", 2, "Snow Demon", CFrame.new(-1150, 20, -14446), CFrame.new(-880, 71, -14538)
+        elseif lvl < 2475 then
+            return "TikiQuest1", 1, "Isle Outlaw", CFrame.new(-16547, 61, -173), CFrame.new(-16442, 116, -264)
+        elseif lvl < 2500 then
+            return "TikiQuest1", 2, "Island Boy", CFrame.new(-16547, 61, -173), CFrame.new(-16901, 84, -192)
+        elseif lvl < 2525 then
+            return "TikiQuest2", 1, "Sun-kissed Warrior", CFrame.new(-16539, 55, 1051), CFrame.new(-16349, 92, 1123)
+        elseif lvl < 2550 then
+            return "TikiQuest2", 2, "Isle Champion", CFrame.new(-16539, 55, 1051), CFrame.new(-16634, 85, 1106)
+        else
+            return "TikiQuest3", 1, "Serpent Hunter", CFrame.new(-16665, 105, 1579), CFrame.new(-16521, 106, 1488)
+        end
+    end
+end
+
+-- ============================================================================
+-- 12. HỆ THỐNG ESP [7] (HỖ TRỢ ĐẦY ĐỦ 12 LOẠI ESP)
+-- ============================================================================
+ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "Spooky_ESP_Folder"
+safeParent(ESPFolder)
+
+local ESPColors = {
+    NPC             = Color3.fromRGB(110, 210, 255),
+    Player          = Color3.fromRGB(255, 85, 95),
+    Fruit           = Color3.fromRGB(255, 195, 50),
+    Chest           = Color3.fromRGB(255, 235, 95),
+    Island          = Color3.fromRGB(120, 255, 165),
+    Boss            = Color3.fromRGB(220, 75, 255),
+    Berry           = Color3.fromRGB(255, 105, 180),
+    Flower          = Color3.fromRGB(255, 150, 220),
+    LegendarySword  = Color3.fromRGB(0, 240, 255),
+    AuraDealer      = Color3.fromRGB(175, 120, 255),
+    Material        = Color3.fromRGB(255, 155, 65),
+    Event           = Color3.fromRGB(80, 255, 215),
+}
+
+local function attachESPBillboard(targetAdornee, idKey, title, color)
+    if not targetAdornee or not targetAdornee.Parent then return end
+    local hrp = getHRP()
+    local dist = hrp and math.floor((targetAdornee.Position - hrp.Position).Magnitude) or 0
+    if dist > (Config.ESPMaxDist or 5000) then
+        local existing = ESPFolder:FindFirstChild(idKey)
+        if existing then existing:Destroy() end
+        return
+    end
+
+    local bbg = ESPFolder:FindFirstChild(idKey)
+    if not bbg then
+        bbg = Instance.new("BillboardGui")
+        bbg.Name = idKey
+        bbg.AlwaysOnTop = true
+        bbg.Size = UDim2.new(0, 180, 0, 32)
+        bbg.StudsOffset = Vector3.new(0, 2.5, 0)
+        bbg.Adornee = targetAdornee
+        bbg.Parent = ESPFolder
+
+        local lbl = Instance.new("TextLabel", bbg)
+        lbl.Name = "Tag"
+        lbl.Size = UDim2.fromScale(1, 1)
+        lbl.BackgroundTransparency = 1
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 11
+        lbl.TextStrokeTransparency = 0.35
+        lbl.TextColor3 = color
+    end
+    bbg.Adornee = targetAdornee
+    local lbl = bbg:FindFirstChild("Tag")
+    if lbl then
+        lbl.Text = string.format("%s [%dm]", title, dist)
+        lbl.TextColor3 = color
+    end
+end
+
+local function clearESPPrefix(prefix)
+    if not ESPFolder then return end
+    for _, child in ipairs(ESPFolder:GetChildren()) do
+        if string.sub(child.Name, 1, #prefix) == prefix then
+            child:Destroy()
+        end
+    end
+end
+
+local function refreshAllESP()
+    -- 1. Player ESP
+    if FeatureStates["ESP_Player"] then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local hp = hum and math.floor(hum.Health) or 0
+                attachESPBillboard(plr.Character.HumanoidRootPart, "Player_" .. plr.UserId, plr.Name .. " (" .. hp .. " HP)", ESPColors.Player)
+            end
+        end
+    else
+        clearESPPrefix("Player_")
+    end
+
+    -- 2. Fruit ESP
+    if FeatureStates["ESP_Fruit"] then
+        for _, obj in ipairs(Workspace:GetChildren()) do
+            if (obj:IsA("Tool") or obj:IsA("Model")) and (string.find(obj.Name, "Fruit") or obj:FindFirstChild("Handle")) then
+                local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+                if handle and string.find(string.lower(obj.Name), "fruit") then
+                    attachESPBillboard(handle, "Fruit_" .. obj:GetDebugId(), obj.Name, ESPColors.Fruit)
+                end
+            end
+        end
+    else
+        clearESPPrefix("Fruit_")
+    end
+
+    -- 3. Chest ESP
+    if FeatureStates["ESP_Chest"] then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and (obj.Name == "Chest1" or obj.Name == "Chest2" or obj.Name == "Chest3" or string.find(obj.Name, "Chest")) then
+                if obj.Transparency < 1 then
+                    attachESPBillboard(obj, "Chest_" .. obj:GetDebugId(), obj.Name, ESPColors.Chest)
+                end
+            end
+        end
+    else
+        clearESPPrefix("Chest_")
+    end
+
+    -- 4. Boss & Material Enemies ESP
+    if FeatureStates["ESP_Boss"] or FeatureStates["ESP_Material"] then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local root = mob:FindFirstChild("HumanoidRootPart")
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                if root and hum and hum.Health > 0 then
+                    if FeatureStates["ESP_Boss"] and (string.find(mob.Name, "Boss") or hum.MaxHealth >= 25000) then
+                        attachESPBillboard(root, "Boss_" .. mob:GetDebugId(), "[BOSS] " .. mob.Name, ESPColors.Boss)
+                    end
+                    if FeatureStates["ESP_Material"] then
+                        attachESPBillboard(root, "Mat_" .. mob:GetDebugId(), mob.Name, ESPColors.Material)
+                    end
+                end
+            end
+        end
+    end
+    if not FeatureStates["ESP_Boss"] then clearESPPrefix("Boss_") end
+    if not FeatureStates["ESP_Material"] then clearESPPrefix("Mat_") end
+
+    -- 5. NPC, Legendary Sword Dealer, Aura Color Dealer ESP
+    if FeatureStates["ESP_NPC"] or FeatureStates["ESP_LegendarySword"] or FeatureStates["ESP_AuraDealer"] then
+        local npcs = Workspace:FindFirstChild("NPCs")
+        if npcs then
+            for _, npc in ipairs(npcs:GetChildren()) do
+                local root = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
+                if root then
+                    if FeatureStates["ESP_NPC"] then
+                        attachESPBillboard(root, "NPC_" .. npc.Name, npc.Name, ESPColors.NPC)
+                    end
+                    if FeatureStates["ESP_LegendarySword"] and string.find(npc.Name, "Legendary Sword") then
+                        attachESPBillboard(root, "LegSword_" .. npc.Name, "Legendary Sword Dealer", ESPColors.LegendarySword)
+                    end
+                    if FeatureStates["ESP_AuraDealer"] and (string.find(npc.Name, "Barista") or string.find(npc.Name, "Aura")) then
+                        attachESPBillboard(root, "AuraDealer_" .. npc.Name, "Aura Color Dealer", ESPColors.AuraDealer)
+                    end
+                end
+            end
+        end
+    end
+    if not FeatureStates["ESP_NPC"] then clearESPPrefix("NPC_") end
+    if not FeatureStates["ESP_LegendarySword"] then clearESPPrefix("LegSword_") end
+    if not FeatureStates["ESP_AuraDealer"] then clearESPPrefix("AuraDealer_") end
+
+    -- 6. Island ESP
+    if FeatureStates["ESP_Island"] then
+        local map = Workspace:FindFirstChild("Map")
+        if map then
+            for _, isl in ipairs(map:GetChildren()) do
+                local part = isl:FindFirstChildWhichIsA("BasePart")
+                if part then
+                    attachESPBillboard(part, "Island_" .. isl.Name, isl.Name, ESPColors.Island)
+                end
+            end
+        end
+    else
+        clearESPPrefix("Island_")
+    end
+
+    -- 7. Berry & Flower ESP
+    if FeatureStates["ESP_Berry"] or FeatureStates["ESP_Flower"] then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                if FeatureStates["ESP_Berry"] and string.find(string.lower(obj.Name), "berry") then
+                    attachESPBillboard(obj, "Berry_" .. obj:GetDebugId(), "Berry Bush", ESPColors.Berry)
+                end
+                if FeatureStates["ESP_Flower"] and (obj.Name == "Flower1" or obj.Name == "Flower2" or obj.Name == "Flower3") and obj.Transparency < 1 then
+                    attachESPBillboard(obj, "Flower_" .. obj:GetDebugId(), obj.Name, ESPColors.Flower)
+                end
+            end
+        end
+    end
+    if not FeatureStates["ESP_Berry"] then clearESPPrefix("Berry_") end
+    if not FeatureStates["ESP_Flower"] then clearESPPrefix("Flower_") end
+
+    -- 8. Event ESP (Mirage, Prehistoric, Kitsune, Sea Beast, Leviathan)
+    if FeatureStates["ESP_Event"] then
+        local locations = Workspace:FindFirstChild("_WorldOrigin") and Workspace._WorldOrigin:FindFirstChild("Locations")
+        if locations then
+            for _, loc in ipairs(locations:GetChildren()) do
+                if string.find(loc.Name, "Mirage") or string.find(loc.Name, "Prehistoric") or string.find(loc.Name, "Kitsune") or string.find(loc.Name, "Frozen") then
+                    attachESPBillboard(loc, "Event_" .. loc.Name, "[EVENT] " .. loc.Name, ESPColors.Event)
+                end
+            end
+        end
+        local seaBeasts = Workspace:FindFirstChild("SeaBeasts")
+        if seaBeasts then
+            for _, sb in ipairs(seaBeasts:GetChildren()) do
+                local root = sb:FindFirstChild("HumanoidRootPart") or sb:FindFirstChildWhichIsA("BasePart")
+                if root then
+                    attachESPBillboard(root, "Event_" .. sb:GetDebugId(), "[SEA EVENT] " .. sb.Name, ESPColors.Event)
+                end
+            end
+        end
+    else
+        clearESPPrefix("Event_")
+    end
+end
+
+-- ============================================================================
+-- 13. DỰNG GIAO DIỆN & GẮN CHỨC NĂNG CHO TẤT CẢ 15 CHUYÊN MỤC
+-- ============================================================================
+if setLoaderProgress then
+    setLoaderProgress(65, 0.3, "Building 15 Blox Fruits Tabs...", "PHASE 03 / INTERFACE")
+end
+
+-- ----------------------------------------------------------------------------
+-- [1] TAB AUTO FARM
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Farm_Page", 620)
+    local y = 6
+
+    _, y = buildGridCard(page, "[1] Auto Farm Core", y, {
+        { kind = "toggle", key = "AutoFarmLevel",         label = "Auto Farm Level" },
+        { kind = "toggle", key = "AutoQuest",             label = "Auto Quest" },
+        { kind = "toggle", key = "AutoFarmNPC",           label = "Auto Farm NPC" },
+        { kind = "toggle", key = "AutoFarmBoss",          label = "Auto Farm Boss" },
+        { kind = "toggle", key = "AutoFarmAllBosses",     label = "Auto Farm All Bosses" },
+        { kind = "toggle", key = "AutoFarmNearestMob",    label = "Auto Farm Nearest Mob" },
+        { kind = "toggle", key = "AutoFarmMaterial",      label = "Auto Farm Material" },
+        { kind = "toggle", key = "AutoFarmEliteHunter",   label = "Auto Farm Elite Hunter" },
+        { kind = "toggle", key = "AutoFarmBounty",        label = "Auto Farm Bounty" },
+        { kind = "toggle", key = "BringMobs",             label = "Bring Mobs" },
+        { kind = "toggle", key = "FastAttack",            label = "Fast Attack" },
+        { kind = "cycle",  prefix = "Weapon", choices = { "Melee", "Sword", "Blox Fruit", "Gun" }, cb = function(c) Config.SelectedWeapon = c end },
+    })
+
+    _, y = buildGridCard(page, "Mastery Farm System", y, {
+        { kind = "toggle", key = "AutoFarmMastery",       label = "Auto Farm Mastery" },
+        { kind = "toggle", key = "AutoFarmFruitMastery",  label = "Auto Farm Fruit Mastery" },
+        { kind = "toggle", key = "AutoFarmSwordMastery",  label = "Auto Farm Sword Mastery" },
+        { kind = "toggle", key = "AutoFarmGunMastery",    label = "Auto Farm Gun Mastery" },
+    })
+
+    local cfgCard = makeCard(page, "Farm Tuning & Distance", 136, y)
+    createSlider(cfgCard, "Farm Height / Distance", 5, 45, Config.FarmDistance, false, 1, " st", function(v)
+        Config.FarmDistance = v
+    end, UDim2.new(0, 6, 0, 28))
+    createSlider(cfgCard, "Bring Mobs Radius", 50, 450, Config.BringRadius, false, 10, " st", function(v)
+        Config.BringRadius = v
+    end, UDim2.new(0, 6, 0, 68))
+    createSlider(cfgCard, "Mastery Switch HP %", 5, 60, Config.MasteryHealthPct, false, 5, "%", function(v)
+        Config.MasteryHealthPct = v
+    end, UDim2.new(0, 6, 0, 108))
+    cfgCard.Size = UDim2.new(1, -10, 0, 152)
+    y = y + 160
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [2] TAB FRUIT SYSTEM
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Fruit_Page", 420)
+    local y = 6
+
+    _, y = buildGridCard(page, "[2] Blox Fruit Detection & Collect", y, {
+        { kind = "toggle", key = "ESP_Fruit",             label = "Fruit ESP" },
+        { kind = "toggle", key = "FruitNotifier",         label = "Fruit Notifier" },
+        { kind = "toggle", key = "AutoFindFruit",         label = "Auto Find Fruit" },
+        { kind = "toggle", key = "AutoCollectFruit",      label = "Auto Collect Fruit" },
+        { kind = "toggle", key = "AutoBringFruit",        label = "Auto Bring Fruit" },
+        { kind = "toggle", key = "AutoTeleportToFruit",   label = "Auto Teleport to Fruit" },
+        { kind = "toggle", key = "AutoStoreFruit",        label = "Auto Store Fruit" },
+        { kind = "toggle", key = "ServerHopForFruit",     label = "Server Hop for Fruit" },
+    })
+
+    _, y = buildGridCard(page, "Gacha & Fruit Dealer Stock", y, {
+        { kind = "toggle", key = "AutoBuyRandomFruit",    label = "Auto Buy Random Fruit" },
+        { kind = "toggle", key = "AutoBuyFruitStock",     label = "Auto Buy Fruit Stock" },
+        { kind = "toggle", key = "AutoBuyMirageStock",    label = "Auto Buy Mirage Stock" },
+        { kind = "action", label = "Spin Random Fruit Now", cb = function()
+            local res = invokeCommF("Cousin", "Buy")
+            notifyToggle("Random Fruit: " .. tostring(res or "Requested"), true)
+        end },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [3] TAB RAID & AWAKENING
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Raid_Page", 420)
+    local y = 6
+
+    local chipList = { "Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Rumble", "Magma", "Buddha", "Sand", "Phoenix", "Dough" }
+    _, y = buildGridCard(page, "[3] Raid, Dungeon & Awakening", y, {
+        { kind = "cycle",  prefix = "Chip", choices = chipList, cb = function(c) Config.SelectedRaidChip = c end },
+        { kind = "toggle", key = "AutoBuyRaidChip",       label = "Auto Buy Raid Chip" },
+        { kind = "toggle", key = "AutoStartRaid",         label = "Auto Start Raid" },
+        { kind = "toggle", key = "AutoRaid",              label = "Auto Raid" },
+        { kind = "toggle", key = "AutoCompleteRaid",      label = "Auto Complete Raid" },
+        { kind = "toggle", key = "AutoAwakening",         label = "Auto Awakening" },
+        { kind = "toggle", key = "AutoFarmFragments",     label = "Auto Farm Fragments" },
+        { kind = "toggle", key = "AutoLawRaid",           label = "Auto Law Raid" },
+        { kind = "toggle", key = "AutoDungeon",           label = "Auto Dungeon" },
+        { kind = "toggle", key = "AutoFarmRaidBoss",      label = "Auto Farm Raid Boss" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [4] TAB SEA EVENTS
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("SeaEvent_Page", 420)
+    local y = 6
+
+    _, y = buildGridCard(page, "[4] Sea Events & Leviathan Hunt", y, {
+        { kind = "toggle", key = "AutoSeaEventFarm",      label = "Auto Sea Event Farm" },
+        { kind = "toggle", key = "AutoSeaBeast",          label = "Auto Sea Beast" },
+        { kind = "toggle", key = "AutoPirateShip",        label = "Auto Pirate Ship" },
+        { kind = "toggle", key = "AutoPirateRaid",        label = "Auto Pirate Raid" },
+        { kind = "toggle", key = "AutoLeviathanHunt",     label = "Auto Leviathan Hunt" },
+        { kind = "toggle", key = "AutoKitsuneEvent",      label = "Auto Kitsune Event" },
+        { kind = "toggle", key = "AutoFindMirageIsland",  label = "Auto Find Mirage Island" },
+        { kind = "toggle", key = "AutoPrehistoricIsland", label = "Auto Prehistoric Island" },
+        { kind = "toggle", key = "AutoVolcanicEvent",     label = "Auto Volcanic Event" },
+        { kind = "toggle", key = "AutoBoatControl",       label = "Auto Boat Control" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [5] TAB RACE & HAKI
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("RaceHaki_Page", 400)
+    local y = 6
+
+    _, y = buildGridCard(page, "[5] Race Evolution (V2 / V3 / V4)", y, {
+        { kind = "toggle", key = "AutoRaceV2",            label = "Auto Race V2" },
+        { kind = "toggle", key = "AutoRaceV3",            label = "Auto Race V3" },
+        { kind = "toggle", key = "AutoRaceV4",            label = "Auto Race V4" },
+        { kind = "toggle", key = "AutoTrial",             label = "Auto Trial" },
+        { kind = "toggle", key = "AutoFindMirage",        label = "Auto Find Mirage" },
+        { kind = "toggle", key = "AutoCollectBlueGear",   label = "Auto Collect Blue Gear" },
+        { kind = "toggle", key = "AutoActivateRaceSkill", label = "Auto Activate Race Skill" },
+    })
+
+    _, y = buildGridCard(page, "Haki Automation", y, {
+        { kind = "toggle", key = "AutoBusoHaki",          label = "Auto Buso Haki" },
+        { kind = "toggle", key = "AutoObservationHaki",   label = "Auto Observation Haki" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [6] TAB SWORD & FIGHTING STYLE
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Items_Page", 450)
+    local y = 6
+
+    _, y = buildGridCard(page, "[6] Legendary Swords & Quests", y, {
+        { kind = "toggle", key = "AutoObtainYama",            label = "Auto Obtain Yama" },
+        { kind = "toggle", key = "AutoObtainTushita",         label = "Auto Obtain Tushita" },
+        { kind = "toggle", key = "AutoObtainCDK",             label = "Auto Obtain Cursed Dual Katana" },
+        { kind = "toggle", key = "AutoObtainTTK",             label = "Auto Obtain True Triple Katana" },
+        { kind = "toggle", key = "AutoObtainRengoku",         label = "Auto Obtain Rengoku" },
+        { kind = "toggle", key = "AutoObtainSharkAnchor",     label = "Auto Obtain Shark Anchor" },
+        { kind = "toggle", key = "AutoObtainLegendarySwords", label = "Auto Obtain Legendary Swords" },
+    })
+
+    _, y = buildGridCard(page, "Fighting Styles V1 & V2", y, {
+        { kind = "toggle", key = "AutoObtainSuperhuman",      label = "Auto Obtain Superhuman" },
+        { kind = "toggle", key = "AutoObtainDeathStep",       label = "Auto Obtain Death Step" },
+        { kind = "toggle", key = "AutoObtainSharkmanKarate",  label = "Auto Obtain Sharkman Karate" },
+        { kind = "toggle", key = "AutoObtainElectricClaw",    label = "Auto Obtain Electric Claw" },
+        { kind = "toggle", key = "AutoObtainDragonTalon",     label = "Auto Obtain Dragon Talon" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [7] TAB ESP SYSTEM
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("ESP_Page", 430)
+    local y = 6
+
+    _, y = buildGridCard(page, "[7] Complete ESP Suite (12 Modules)", y, {
+        { kind = "toggle", key = "ESP_NPC",             label = "NPC ESP" },
+        { kind = "toggle", key = "ESP_Player",          label = "Player ESP" },
+        { kind = "toggle", key = "ESP_Fruit",           label = "Fruit ESP" },
+        { kind = "toggle", key = "ESP_Chest",           label = "Chest ESP" },
+        { kind = "toggle", key = "ESP_Island",          label = "Island ESP" },
+        { kind = "toggle", key = "ESP_Boss",            label = "Boss ESP" },
+        { kind = "toggle", key = "ESP_Berry",           label = "Berry ESP" },
+        { kind = "toggle", key = "ESP_Flower",          label = "Flower ESP" },
+        { kind = "toggle", key = "ESP_LegendarySword",  label = "Legendary Sword ESP" },
+        { kind = "toggle", key = "ESP_AuraDealer",      label = "Aura Color Dealer ESP" },
+        { kind = "toggle", key = "ESP_Material",        label = "Material ESP" },
+        { kind = "toggle", key = "ESP_Event",           label = "Event ESP" },
+    })
+
+    local distCard = makeCard(page, "ESP Render Distance", 72, y)
+    createSlider(distCard, "Max ESP Range", 500, 15000, Config.ESPMaxDist, false, 250, "m", function(v)
+        Config.ESPMaxDist = v
+    end, UDim2.new(0, 6, 0, 28))
+    y = y + 80
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [8] TAB TELEPORT SYSTEM
+-- ----------------------------------------------------------------------------
+local IslandPositions = {
+    ["Starter Island"]      = CFrame.new(1071, 16, 1426),
+    ["Jungle"]              = CFrame.new(-1612, 36, 149),
+    ["Pirate Village"]      = CFrame.new(-1181, 4, 3803),
+    ["Desert"]              = CFrame.new(944, 20, 4373),
+    ["Frozen Village"]      = CFrame.new(1347, 104, -1319),
+    ["Marineford"]          = CFrame.new(-4914, 50, 4281),
+    ["Skylands"]            = CFrame.new(-4869, 733, -2667),
+    ["Prison"]              = CFrame.new(4875, 5, 734),
+    ["Colosseum"]           = CFrame.new(-1427, 7, -2792),
+    ["Magma Village"]       = CFrame.new(-5247, 12, 8504),
+    ["Underwater City"]     = CFrame.new(61163, 11, 1819),
+    ["Kingdom of Rose"]     = CFrame.new(-387, 73, 297),
+    ["Cafe (Sea 2)"]        = CFrame.new(-380, 77, 255),
+    ["Green Zone"]          = CFrame.new(-2448, 73, -3210),
+    ["Graveyard"]           = CFrame.new(-5411, 48, -721),
+    ["Snow Mountain"]       = CFrame.new(561, 401, -5297),
+    ["Hot and Cold"]        = CFrame.new(-5924, 15, -5030),
+    ["Cursed Ship"]         = CFrame.new(923, 125, 32852),
+    ["Ice Castle"]          = CFrame.new(5432, 28, -6242),
+    ["Forgotten Island"]    = CFrame.new(-3032, 317, -10075),
+    ["Port Town (Sea 3)"]   = CFrame.new(-290, 6, 5343),
+    ["Hydra Island"]        = CFrame.new(5228, 604, 345),
+    ["Great Tree"]          = CFrame.new(2681, 1682, -7190),
+    ["Floating Turtle"]     = CFrame.new(-13274, 532, -7579),
+    ["Mansion (Sea 3)"]     = CFrame.new(-12550, 337, -7476),
+    ["Castle on the Sea"]   = CFrame.new(-5075, 314, -3150),
+    ["Haunted Castle"]      = CFrame.new(-9515, 142, 5535),
+    ["Sea of Treats"]       = CFrame.new(-2021, 38, -12028),
+    ["Tiki Outpost"]        = CFrame.new(-16220, 9, 439),
+}
+
+local IslandNames = {}
+for k, _ in pairs(IslandPositions) do table.insert(IslandNames, k) end
+table.sort(IslandNames)
+
+do
+    local page = createScrollPage("Teleport_Page", 490)
+    local y = 6
+
+    _, y = buildGridCard(page, "[8] World Sea Travel", y, {
+        { kind = "action", label = "Teleport Sea 1", cb = function()
+            notifyToggle("Traveling to Sea 1...", true)
+            invokeCommF("TravelMain")
+        end },
+        { kind = "action", label = "Teleport Sea 2", cb = function()
+            notifyToggle("Traveling to Sea 2...", true)
+            invokeCommF("TravelDressrosa")
+        end },
+        { kind = "action", label = "Teleport Sea 3", cb = function()
+            notifyToggle("Traveling to Sea 3...", true)
+            invokeCommF("TravelZou")
+        end },
+        { kind = "action", label = "Stop Active Tween", cb = function()
+            stopActiveTween()
+            notifyToggle("Tween Stopped", false)
+        end },
+    })
+
+    local updatePlayerDropdown
+    _, y = buildGridCard(page, "Targeted Teleports", y, {
+        { kind = "cycle",  prefix = "Island", choices = IslandNames, cb = function(c) Config.SelectedIsland = c end },
+        { kind = "action", label = "Teleport Island", cb = function()
+            local cf = IslandPositions[Config.SelectedIsland]
+            if cf then
+                tweenToCFrame(cf)
+                notifyToggle("Tween -> " .. Config.SelectedIsland, true)
+            end
+        end },
+        { kind = "action", label = "Teleport NPC", cb = function()
+            local npcs = Workspace:FindFirstChild("NPCs")
+            local target = npcs and npcs:FindFirstChildOfClass("Model")
+            local root = target and target:FindFirstChild("HumanoidRootPart")
+            if root then tweenToCFrame(root.CFrame * CFrame.new(0, 3, 4)) end
+        end },
+        { kind = "action", label = "Teleport Boss", cb = function()
+            local enemies = Workspace:FindFirstChild("Enemies")
+            if enemies then
+                for _, mob in ipairs(enemies:GetChildren()) do
+                    local hum = mob:FindFirstChildOfClass("Humanoid")
+                    local root = mob:FindFirstChild("HumanoidRootPart")
+                    if hum and root and hum.Health > 0 and (string.find(mob.Name, "Boss") or hum.MaxHealth >= 25000) then
+                        tweenToCFrame(root.CFrame * CFrame.new(0, 15, 0))
+                        notifyToggle("Boss -> " .. mob.Name, true)
+                        return
+                    end
+                end
+            end
+            notifyToggle("No Active Boss Found", false)
+        end },
+        { kind = "cycle",  prefix = "Player", choices = { "Select Player" }, storeUpdater = function(u) updatePlayerDropdown = u end, cb = function(c) Config.SelectedPlayer = c end },
+        { kind = "action", label = "Teleport Player", cb = function()
+            local plrList = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer then table.insert(plrList, p.Name) end
+            end
+            if updatePlayerDropdown and #plrList > 0 then updatePlayerDropdown(plrList, 1) end
+            local targetPlr = Players:FindFirstChild(Config.SelectedPlayer) or (#plrList > 0 and Players:FindFirstChild(plrList[1]))
+            if targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart") then
+                tweenToCFrame(targetPlr.Character.HumanoidRootPart.CFrame * CFrame.new(0, 5, 0))
+                notifyToggle("TP -> " .. targetPlr.Name, true)
+            end
+        end },
+        { kind = "action", label = "Teleport Fruit", cb = function()
+            for _, obj in ipairs(Workspace:GetChildren()) do
+                if string.find(string.lower(obj.Name), "fruit") then
+                    local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+                    if handle then
+                        tweenToCFrame(handle.CFrame)
+                        notifyToggle("Fruit -> " .. obj.Name, true)
+                        return
+                    end
+                end
+            end
+            notifyToggle("No Dropped Fruit", false)
+        end },
+        { kind = "action", label = "Teleport Mirage Island", cb = function()
+            local locs = Workspace:FindFirstChild("_WorldOrigin") and Workspace._WorldOrigin:FindFirstChild("Locations")
+            local mirage = locs and locs:FindFirstChild("Mirage Island")
+            if mirage then tweenToCFrame(mirage.CFrame * CFrame.new(0, 60, 0)) else notifyToggle("Mirage Not Spawned", false) end
+        end },
+        { kind = "action", label = "Teleport Prehistoric Island", cb = function()
+            local locs = Workspace:FindFirstChild("_WorldOrigin") and Workspace._WorldOrigin:FindFirstChild("Locations")
+            local pre = locs and locs:FindFirstChild("Prehistoric Island")
+            if pre then tweenToCFrame(pre.CFrame * CFrame.new(0, 50, 0)) else notifyToggle("Prehistoric Not Spawned", false) end
+        end },
+        { kind = "action", label = "Teleport Dungeon", cb = function()
+            if World2 then
+                tweenToCFrame(CFrame.new(-6438, 250, -4501))
+            elseif World3 then
+                tweenToCFrame(CFrame.new(-5017, 314, -2823))
+            else
+                notifyToggle("Dungeon in Sea 2 / 3", false)
+            end
+        end },
+        { kind = "action", label = "Teleport Selected Location", cb = function()
+            local cf = IslandPositions[Config.SelectedIsland] or CFrame.new(-380, 77, 255)
+            tweenToCFrame(cf)
+        end },
+    })
+
+    local spdCard = makeCard(page, "Tween Speed", 72, y)
+    createSlider(spdCard, "Tween Travel Speed", 100, 500, Config.TweenSpeed, false, 10, " st/s", function(v)
+        Config.TweenSpeed = v
+    end, UDim2.new(0, 6, 0, 28))
+    y = y + 80
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [9] TAB PVP SYSTEM
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("PvP_Page", 430)
+    local y = 6
+
+    _, y = buildGridCard(page, "[9] PvP Combat & Bounty Hunter", y, {
+        { kind = "toggle", key = "Aimbot",            label = "Aimbot" },
+        { kind = "toggle", key = "SkillAim",          label = "Skill Aim" },
+        { kind = "toggle", key = "CameraLock",        label = "Camera Lock" },
+        { kind = "toggle", key = "AutoAttackPlayer",  label = "Auto Attack Player" },
+        { kind = "toggle", key = "KillAura",          label = "Kill Aura" },
+        { kind = "toggle", key = "PlayerSnipe",       label = "Player Snipe" },
+        { kind = "toggle", key = "SpectatePlayer",    label = "Spectate Player", cb = function(state)
+            local cam = Workspace.CurrentCamera
+            if not state and cam and LocalPlayer.Character then
+                cam.CameraSubject = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            end
+        end },
+        { kind = "toggle", key = "AutoBounty",        label = "Auto Bounty" },
+        { kind = "toggle", key = "AutoBusOnKill",     label = "Auto Bus on Kill" },
+        { kind = "toggle", key = "IgnoreSameTeam",    label = "Ignore Same Team" },
+    })
+
+    local aimCard = makeCard(page, "Aimbot FOV Settings", 72, y)
+    createSlider(aimCard, "Aimbot FOV Radius", 40, 500, Config.AimFOV, false, 10, " px", function(v)
+        Config.AimFOV = v
+    end, UDim2.new(0, 6, 0, 28))
+    y = y + 80
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [10] TAB MOVEMENT
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Movement_Page", 490)
+    local y = 6
+
+    _, y = buildGridCard(page, "[10] Character Movement & Bypass", y, {
+        { kind = "toggle", key = "Fly",                 label = "Fly" },
+        { kind = "toggle", key = "NoClip",              label = "No Clip" },
+        { kind = "toggle", key = "WalkSpeedModifier",   label = "Walk Speed Modifier" },
+        { kind = "toggle", key = "JumpPowerModifier",   label = "Jump Power Modifier" },
+        { kind = "toggle", key = "InfiniteJump",        label = "Infinite Jump" },
+        { kind = "toggle", key = "DashModifier",        label = "Dash Modifier" },
+        { kind = "toggle", key = "InfiniteSoru",        label = "Infinite Soru" },
+        { kind = "toggle", key = "WalkOnWater",         label = "Walk on Water", cb = function(state)
+            local map = Workspace:FindFirstChild("Map")
+            local waterBase = map and map:FindFirstChild("WaterBase-Plane")
+            if waterBase and waterBase:IsA("BasePart") then
+                waterBase.CanCollide = state
+                waterBase.Size = state and Vector3.new(1000, 112, 1000) or Vector3.new(1000, 80, 1000)
+            end
+        end },
+        { kind = "toggle", key = "InfiniteEnergy",      label = "Infinite Energy" },
+        { kind = "toggle", key = "TeleportBypass",      label = "Teleport Bypass" },
+    })
+
+    local movCard = makeCard(page, "Movement Speed Sliders", 152, y)
+    createSlider(movCard, "Walk Speed", 16, 300, Config.WalkSpeed, false, 2, "", function(v)
+        Config.WalkSpeed = v
+    end, UDim2.new(0, 6, 0, 28))
+    createSlider(movCard, "Jump Power", 50, 350, Config.JumpPower, false, 5, "", function(v)
+        Config.JumpPower = v
+    end, UDim2.new(0, 6, 0, 68))
+    createSlider(movCard, "Fly Speed", 30, 350, Config.FlySpeed, false, 5, "", function(v)
+        Config.FlySpeed = v
+    end, UDim2.new(0, 6, 0, 108))
+    y = y + 160
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [11] TAB SHOP & ITEMS
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Shop_Page", 440)
+    local y = 6
+
+    local styles = { "BlackLeg", "Electro", "FishmanKarate", "DragonClaw", "Superhuman", "DeathStep", "SharkmanKarate", "ElectricClaw", "DragonTalon", "Godhuman", "SanguineArt" }
+    local statsList = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
+
+    _, y = buildGridCard(page, "[11] Auto Buy Abilities, Styles & Stats", y, {
+        { kind = "cycle",  prefix = "Style", choices = styles, cb = function(c) Config.SelectedStyle = c end },
+        { kind = "toggle", key = "AutoBuyFightingStyle",  label = "Auto Buy Fighting Style" },
+        { kind = "toggle", key = "AutoBuyLegendarySword", label = "Auto Buy Legendary Sword" },
+        { kind = "toggle", key = "AutoBuyBuso",           label = "Auto Buy Buso" },
+        { kind = "toggle", key = "AutoBuyGeppo",          label = "Auto Buy Geppo" },
+        { kind = "toggle", key = "AutoBuySoru",           label = "Auto Buy Soru" },
+        { kind = "toggle", key = "AutoBuyKen",            label = "Auto Buy Ken" },
+        { kind = "toggle", key = "AutoBuyFruit",          label = "Auto Buy Fruit" },
+        { kind = "toggle", key = "AutoBuyRaidChipShop",   label = "Auto Buy Raid Chip" },
+        { kind = "toggle", key = "AutoBuyBaitShop",       label = "Auto Buy Bait" },
+        { kind = "toggle", key = "AutoBuyAuraColor",      label = "Auto Buy Aura Color" },
+        { kind = "cycle",  prefix = "Stat", choices = statsList, cb = function(c) Config.SelectedStat = c end },
+        { kind = "toggle", key = "AutoSpendStats",        label = "Auto Spend Stats" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [12] TAB SPECIAL EVENTS & ITEMS
+-- ----------------------------------------------------------------------------
+do
+    local page = createScrollPage("Events_Page", 380)
+    local y = 6
+
+    _, y = buildGridCard(page, "[12] Special Events & Rare Accessories", y, {
+        { kind = "toggle", key = "AutoCollectBones",           label = "Auto Collect Bones" },
+        { kind = "toggle", key = "AutoCollectBerries",         label = "Auto Collect Berries" },
+        { kind = "toggle", key = "AutoCollectDragonEggs",      label = "Auto Collect Dragon Eggs" },
+        { kind = "toggle", key = "AutoCollectBlazeEmber",      label = "Auto Collect Blaze Ember" },
+        { kind = "toggle", key = "AutoFarmSkullGuitarMats",    label = "Auto Farm Skull Guitar Materials" },
+        { kind = "toggle", key = "AutoObtainDarkCoat",         label = "Auto Obtain Dark Coat" },
+        { kind = "toggle", key = "AutoObtainHallowScythe",     label = "Auto Obtain Hallow Scythe" },
+        { kind = "toggle", key = "AutoObtainSwanGlasses",      label = "Auto Obtain Swan Glasses" },
+        { kind = "toggle", key = "AutoObtainDarkBladeUpgrade", label = "Auto Obtain Dark Blade Upgrade" },
+        { kind = "toggle", key = "AutoCompleteVolcanic",       label = "Auto Complete Volcanic Event" },
+    })
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [13] TAB FISHING SYSTEM (BAO GỒM AUTO SELL FISH CHUẨN XÁC)
+-- ----------------------------------------------------------------------------
+local function sellAllFishNow()
+    local soldCount = 0
+    -- Phương thức 1: Gọi Remote bán cá chính thức của Blox Fruits
+    local res1 = invokeCommF("SellFish")
+    local res2 = invokeCommF("Fishing", "SellAll")
+    local res3 = invokeCommF("Fisherman", "Sell")
+    if res1 or res2 or res3 then
+        soldCount += 1
+    end
+
+    -- Phương thức 2: Quét các vật phẩm cá trong Backpack & bán từng con nếu cần
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, item in ipairs(bp:GetChildren()) do
+            local lower = string.lower(item.Name)
+            if string.find(lower, "fish") or string.find(lower, "shark") or string.find(lower, "tuna")
+                or string.find(lower, "salmon") or string.find(lower, "crab") or string.find(lower, "squid")
+                or string.find(lower, "eel") or string.find(lower, "whale") or string.find(lower, "carp") then
+                soldCount += 1
+                invokeCommF("SellFish", item.Name)
+                invokeCommF("Fishing", "Sell", item.Name)
+            end
+        end
+    end
+
+    -- Phương thức 3: Hỗ trợ Net Remote (nếu game dùng Modules.Net cho Fishing)
+    pcall(function()
+        local modules = ReplicatedStorage:FindFirstChild("Modules")
+        local net = modules and modules:FindFirstChild("Net")
+        if net then
+            for _, rem in ipairs(net:GetChildren()) do
+                if string.find(string.lower(rem.Name), "fish") or string.find(string.lower(rem.Name), "sell") then
+                    if rem:IsA("RemoteFunction") then
+                        pcall(function() rem:InvokeServer("SellAll") end)
+                    elseif rem:IsA("RemoteEvent") then
+                        pcall(function() rem:FireServer("SellAll") end)
+                    end
+                end
+            end
+        end
+    end)
+
+    notifyToggle("Sold Fish (" .. tostring(soldCount) .. " batch)", true)
+end
+
+do
+    local page = createScrollPage("Fishing_Page", 400)
+    local y = 6
+
+    local baits = { "Basic Bait", "Good Bait", "Rare Bait", "Legendary Bait", "Mythical Bait" }
+    local rods  = { "Auto Best Rod", "Wooden Rod", "Iron Rod", "Golden Rod", "Shark Rod", "Mythical Rod" }
+
+    _, y = buildGridCard(page, "[13] Fishing System & Auto Sell Fish", y, {
+        { kind = "toggle", key = "AutoFishing",               label = "Auto Fishing" },
+        { kind = "toggle", key = "AutoSellFish",              label = "Auto Sell Fish" },
+        { kind = "toggle", key = "AutoBuyBait",               label = "Auto Buy Bait" },
+        { kind = "toggle", key = "AutoSelectFishingRod",      label = "Auto Select Fishing Rod" },
+        { kind = "toggle", key = "AutoFishingQuest",          label = "Auto Fishing Quest" },
+        { kind = "toggle", key = "AutoCompleteFishingQuest",  label = "Auto Complete Fishing Quest" },
+        { kind = "cycle",  prefix = "Bait", choices = baits, cb = function(c) Config.SelectedBait = c end },
+        { kind = "cycle",  prefix = "Rod",  choices = rods,  cb = function(c) Config.SelectedRod = c end },
+        { kind = "action", label = "Sell All Fish Now", cb = sellAllFishNow },
+        { kind = "action", label = "Buy Selected Bait x10", cb = function()
+            invokeCommF("Fishing", "BuyBait", Config.SelectedBait, 10)
+            invokeCommF("BuyBait", Config.SelectedBait, 10)
+            notifyToggle("Bought 10x " .. Config.SelectedBait, true)
+        end },
+    })
+
+    local fishCard = makeCard(page, "Auto Sell Fish Threshold", 72, y)
+    createSlider(fishCard, "Auto Sell When Fish >=", 1, 50, Config.FishSellThreshold, false, 1, " fish", function(v)
+        Config.FishSellThreshold = v
+    end, UDim2.new(0, 6, 0, 28))
+    y = y + 80
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [14] TAB PERFORMANCE & UI
+-- ----------------------------------------------------------------------------
+local CONFIG_FILE_NAME = "Spooky_BloxFruits_Config.json"
+
+local function saveConfigToFile()
+    local payload = {
+        theme = CurrentTheme,
+        features = FeatureStates,
+        config = Config,
+    }
+    local ok, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+    if ok and writefile then
+        pcall(writefile, CONFIG_FILE_NAME, encoded)
+        notifyToggle("Config Saved!", true)
+    else
+        notifyToggle("Config Saved (Memory)", true)
+    end
+end
+
+local function resetAllConfig()
+    for k, _ in pairs(FeatureStates) do
+        setFeatureState(k, false, false)
+    end
+    if BlackScreenFrame then BlackScreenFrame.Visible = false end
+    if WhiteScreenFrame then WhiteScreenFrame.Visible = false end
+    if _G.ApplyTheme then _G.ApplyTheme("White") end
+    if delfile and isfile and isfile(CONFIG_FILE_NAME) then
+        pcall(delfile, CONFIG_FILE_NAME)
+    end
+    notifyToggle("All Config Reset!", true)
+end
+
+do
+    local page = createScrollPage("VisualUI_Page", 490)
+    local y = 6
+
+    local fontsList = {
+        { name = "GothamBold", enum = Enum.Font.GothamBold },
+        { name = "FredokaOne", enum = Enum.Font.FredokaOne },
+        { name = "Michroma",   enum = Enum.Font.Michroma },
+        { name = "Code",       enum = Enum.Font.Code },
+        { name = "SciFi",      enum = Enum.Font.SciFi },
+        { name = "Ubuntu",     enum = Enum.Font.Ubuntu },
+    }
+    local fontNames = {}
+    for _, f in ipairs(fontsList) do table.insert(fontNames, f.name) end
+
+    _, y = buildGridCard(page, "[14] Performance & Screen Modes", y, {
+        { kind = "toggle", key = "FPSBoost", label = "FPS Boost", cb = function(state)
+            if state then
+                Lighting.GlobalShadows = false
+                Lighting.FogEnd = 9e9
+                pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+                for _, v in ipairs(Lighting:GetChildren()) do
+                    if v:IsA("PostEffect") then v.Enabled = false end
+                end
+            else
+                Lighting.GlobalShadows = true
+            end
+        end },
+        { kind = "toggle", key = "RemoveEffects", label = "Remove Effects", cb = function(state)
+            if state then
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") then
+                        obj.Enabled = false
+                    end
+                end
+            end
+        end },
+        { kind = "toggle", key = "RemoveLava", label = "Remove Lava", cb = function(state)
+            if state then
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and (string.find(string.lower(obj.Name), "lava") or string.find(string.lower(obj.Name), "magma")) then
+                        obj.CanTouch = false
+                        obj.Transparency = 0.8
+                    end
+                end
+            end
+        end },
+        { kind = "toggle", key = "ReduceGraphics", label = "Reduce Graphics", cb = function(state)
+            if state then
+                for _, obj in ipairs(Workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") then
+                        obj.Material = Enum.Material.SmoothPlastic
+                        obj.Reflectance = 0
+                    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                        obj.Transparency = 1
+                    end
+                end
+            end
+        end },
+        { kind = "toggle", key = "BlackScreen", label = "Black Screen", cb = function(state)
+            if state then
+                setFeatureState("WhiteScreen", false, true)
+                if WhiteScreenFrame then WhiteScreenFrame.Visible = false end
+            end
+            if BlackScreenFrame then BlackScreenFrame.Visible = state end
+        end },
+        { kind = "toggle", key = "WhiteScreen", label = "White Screen", cb = function(state)
+            if state then
+                setFeatureState("BlackScreen", false, true)
+                if BlackScreenFrame then BlackScreenFrame.Visible = false end
+            end
+            if WhiteScreenFrame then WhiteScreenFrame.Visible = state end
+        end },
+        { kind = "toggle", key = "StretchScreen", label = "Stretch Screen", cb = function(state)
+            local cam = Workspace.CurrentCamera
+            if cam then
+                cam.FieldOfView = state and 105 or 70
+            end
+        end },
+        { kind = "cycle", prefix = "Font", choices = fontNames, cb = function(_, idx)
+            local entry = fontsList[idx]
+            if entry and _G.ApplyUIFont then _G.ApplyUIFont(entry.enum) end
+        end },
+        { kind = "cycle", prefix = "Theme", choices = { "White", "Purple", "Red", "Cyan", "Green", "Blue", "Yellow", "Orange", "Pink", "Gold" }, cb = function(choice)
+            if _G.ApplyTheme then _G.ApplyTheme(choice) end
+        end },
+        { kind = "cycle", prefix = "Anim", choices = { "Pop", "Bounce", "SlideUp", "SlideDown", "ZoomSmooth", "Fade" }, cb = function(choice)
+            if _G.SpookySetUIAnimation then _G.SpookySetUIAnimation(choice, 0.28) end
+        end },
+        { kind = "action", label = "Save Config",  cb = saveConfigToFile },
+        { kind = "action", label = "Reset Config", cb = resetAllConfig },
+    })
+
+    local uiSlidersCard = makeCard(page, "UI Scale & Wallpaper", 112, y)
+    createSlider(uiSlidersCard, "UI Scale", 0.50, 1.25, currentBaseScale, true, 0.05, "x", function(val)
+        userCustomScale = val
+        currentBaseScale = val
+        if UIScale then UIScale.Scale = val end
+    end, UDim2.new(0, 6, 0, 28))
+    createSlider(uiSlidersCard, "Wallpaper Opacity", 0, 1, 0.85, true, 0.05, "", function(val)
+        local wp = getgenv().SpookyUIWallpaper
+        if wp then wp.ImageTransparency = 1 - val end
+    end, UDim2.new(0, 6, 0, 68))
+    y = y + 120
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ----------------------------------------------------------------------------
+-- [15] TAB UTILITIES
+-- ----------------------------------------------------------------------------
+local function serverHop(lowServer)
+    notifyToggle(lowServer and "Hopping Low Server..." or "Server Hopping...", true)
+    task.spawn(function()
+        local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100", game.PlaceId, lowServer and "Asc" or "Desc")
+        local ok, raw = pcall(function() return game:HttpGet(url) end)
+        if ok and raw then
+            local decOk, data = pcall(function() return HttpService:JSONDecode(raw) end)
+            if decOk and data and data.data then
+                for _, srv in ipairs(data.data) do
+                    if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+                        TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
+                        return
+                    end
+                end
+            end
+        end
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+end
+
+local function sendDiscordWebhook(title, desc)
+    local url = Config.WebhookURL
+    if not url or url == "" or not string.find(url, "discord") then return end
+    local req = (syn and syn.request) or (http and http.request) or http_request or request
+    if not req then return end
+    pcall(function()
+        req({
+            Url = url,
+            Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = HttpService:JSONEncode({
+                username = "Project Spooky BF",
+                embeds = {{
+                    title = title,
+                    description = desc,
+                    color = 10846463
+                }}
+            })
+        })
+    end)
+end
+
+do
+    local page = createScrollPage("Utilities_Page", 490)
+    local y = 6
+
+    local materials = { "Scrap Metal", "Leather", "Angel Wings", "Magma Ore", "Fish Tail", "Mystic Droplet", "Vampire Fang", "Radioactive Material", "Demonic Wisp", "Conjured Cocoa", "Dragon Scale", "Mini Tusk" }
+
+    _, y = buildGridCard(page, "[15] Utilities, Safety & Automation", y, {
+        { kind = "toggle", key = "AntiAFK",                  label = "Anti-AFK" },
+        { kind = "toggle", key = "AutoRejoin",               label = "Auto Rejoin" },
+        { kind = "toggle", key = "AutoExecute",              label = "Auto Execute", cb = function(state)
+            if state and queue_on_teleport then
+                pcall(queue_on_teleport, [[print("[Spooky BF] Auto Executed on Teleport")]])
+            end
+        end },
+        { kind = "toggle", key = "DiscordWebhook",           label = "Discord Webhook" },
+        { kind = "toggle", key = "AutoFarmSelectedMaterial", label = "Auto Farm Selected Material" },
+        { kind = "cycle",  prefix = "Mat", choices = materials, cb = function(c) Config.SelectedMaterial = c end },
+        { kind = "toggle", key = "AutoQuestBypass",          label = "Auto Quest Bypass" },
+        { kind = "toggle", key = "AutoSelectWeapon",         label = "Auto Select Weapon" },
+        { kind = "toggle", key = "AutoSelectTarget",         label = "Auto Select Target" },
+        { kind = "toggle", key = "SafeMode",                 label = "Safe Mode" },
+        { kind = "action", label = "Server Hop", cb = function() serverHop(false) end },
+        { kind = "action", label = "Hop Low Player Server", cb = function() serverHop(true) end },
+    })
+
+    local whCard = makeCard(page, "Discord Webhook & Safe Mode HP", 118, y)
+    createTextBox(whCard, "Paste Discord Webhook URL...", Config.WebhookURL, UDim2.new(1, -12, 0, 28), UDim2.new(0, 6, 0, 28), function(txt)
+        Config.WebhookURL = txt
+        notifyToggle("Webhook Updated", true)
+    end)
+    createSlider(whCard, "Safe Mode Retreat HP %", 10, 75, Config.SafeModeHP, false, 5, "%", function(v)
+        Config.SafeModeHP = v
+    end, UDim2.new(0, 6, 0, 64))
+    y = y + 126
+    page.CanvasSize = UDim2.new(0, 0, 0, y + 12)
+end
+
+-- ============================================================================
+-- 14. VÒNG LẶP THỰC THI TẤT CẢ TÍNH NĂNG (BACKGROUND RUNNERS)
+-- ============================================================================
+
+-- Anti-AFK mặc định bật sẵn bảo vệ tài khoản
+setFeatureState("AntiAFK", true, true)
+registerConnection(LocalPlayer.Idled:Connect(function()
+    if FeatureStates["AntiAFK"] then
         pcall(function()
-            ReplicatedStorage.Remotes.CommF_:InvokeServer("Buso")
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
         end)
     end
-end
+end))
 
-local function performNormalAttack(char)
-    local tool = char:FindFirstChildOfClass("Tool")
-    if tool then
-        pcall(function() tool:Activate() end)
+-- Auto Rejoin khi mất kết nối / bị kick
+registerConnection(game:GetService("CoreGui").RobloxPromptGui.promptOverlay.ChildAdded:Connect(function(child)
+    if FeatureStates["AutoRejoin"] and child.Name == "ErrorPrompt" then
+        task.wait(1.5)
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
     end
-    VirtualUser:CaptureController()
-    VirtualUser:Button1Down(Vector2.new(1280, 672))
-end
+end))
 
--- 7A. Luồng Đánh Nhanh & Đánh Xa Đa Mục Tiêu (Modules.Net - Giữ nguyên)
-local cachedRegisterAttack, cachedRegisterHit = nil, nil
-local function getNetCombatRemotes()
-    if cachedRegisterAttack and cachedRegisterAttack.Parent and cachedRegisterHit and cachedRegisterHit.Parent then
-        return cachedRegisterAttack, cachedRegisterHit
+-- Infinite Jump Listener
+registerConnection(UserInputService.JumpRequest:Connect(function()
+    if FeatureStates["InfiniteJump"] then
+        local hum = getHumanoid()
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
     end
-    local modules = ReplicatedStorage:FindFirstChild("Modules")
-    local net = modules and modules:FindFirstChild("Net")
-    if net then
-        cachedRegisterAttack = net:FindFirstChild("RE/RegisterAttack")
-        cachedRegisterHit    = net:FindFirstChild("RE/RegisterHit")
-    end
-    return cachedRegisterAttack, cachedRegisterHit
-end
+end))
 
-task.spawn(function()
-    while task.wait(0.06) do
-        if not isCurrentSession() then break end
-        if FeatureStates["FastAttack"] then
-            local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local tool = char and char:FindFirstChildOfClass("Tool")
+-- Stepped Loop: NoClip, Movement Modifiers, Fly, Infinite Energy/Soru
+local flyBV, flyBG
+registerConnection(RunService.Stepped:Connect(function()
+    if not isCurrentSession() then return end
+    local char = LocalPlayer.Character
+    local hum = getHumanoid()
+    local hrp = getHRP()
+    if not char or not hum or not hrp then return end
 
-            if hrp and hum and hum.Health > 0 and tool then
-                local enemies = workspace:FindFirstChild("Enemies")
-                local hitTargets = {}
+    -- Tự động bật NoClip khi đang dùng bất kỳ chế độ Auto Farm / Tween nào
+    local autoNoClip = FeatureStates["NoClip"]
+        or FeatureStates["AutoFarmLevel"]
+        or FeatureStates["AutoFarmBoss"]
+        or FeatureStates["AutoFarmAllBosses"]
+        or FeatureStates["AutoFarmNearestMob"]
+        or FeatureStates["AutoFarmMastery"]
+        or FeatureStates["AutoFarmFruitMastery"]
+        or FeatureStates["AutoFarmSwordMastery"]
+        or FeatureStates["AutoFarmGunMastery"]
+        or FeatureStates["AutoFarmMaterial"]
+        or FeatureStates["AutoFarmEliteHunter"]
+        or FeatureStates["AutoRaid"]
+        or FeatureStates["AutoSeaBeast"]
+        or FeatureStates["AutoLeviathanHunt"]
 
-                if enemies then
-                    for _, enemy in ipairs(enemies:GetChildren()) do
-                        local eHrp = enemy:FindFirstChild("HumanoidRootPart")
-                        local eHum = enemy:FindFirstChildOfClass("Humanoid")
-                        if eHrp and eHum and eHum.Health > 0 then
-                            if (hrp.Position - eHrp.Position).Magnitude <= StudioConfig.AttackRange then
-                                eHrp.CanCollide = false
-                                eHrp.Size = Vector3.new(60, 60, 60)
-                                table.insert(hitTargets, { enemy, eHrp })
-                            end
-                        end
-                    end
-                end
-
-                if #hitTargets > 0 then
-                    local regAttack, regHit = getNetCombatRemotes()
-                    if regAttack and regHit then
-                        pcall(function() regAttack:FireServer(0) end)
-                        pcall(function() regHit:FireServer(hitTargets[1][2], hitTargets) end)
-                    else
-                        performNormalAttack(char)
-                    end
-                end
+    if autoNoClip then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                part.CanCollide = false
             end
         end
     end
-end)
 
--- ------------------------------------------
--- 4. VÒNG LẶP CHÍNH AUTO FARM LEVEL & AUTO QUEST (KHÓA MỤC TIÊU BÃI & CHỐNG TRÔI)
--- ------------------------------------------
-local activeTargetMob = nil
-local lastAnnouncedMob = ""
-local lastQuestInvokeTime = 0
-local wasAutoRunning = false
-
-task.spawn(function()
-    while task.wait(0.12) do
-        if not isCurrentSession() then break end
-
-        local char = LocalPlayer.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-        if char and hrp and hum and hum.Health > 0 then
-            if FeatureStates["AutoBuff"] then
-                ensureBusoHaki(char)
-            end
-
-            local runFarm = (FeatureStates["FarmLevel"] == true)
-            local runQuestOnly = (not runFarm) and (FeatureStates["AutoQuest"] == true)
-
-            if FeatureStates["AutoAction"] and not runFarm and not runQuestOnly and not FeatureStates["FastAttack"] then
-                performNormalAttack(char)
-            end
-
-            if runFarm or runQuestOnly then
-                wasAutoRunning = true
-                updateNoClipLoop()
-
-                if runFarm and processOverLevelSeaTransfer() then
-                    task.wait(0.25)
-                    continue
-                end
-
-                local quest = selectQuestForPlayer()
-                local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
-                local questGui = mainGui and mainGui:FindFirstChild("Quest")
-                local questActive = (questGui ~= nil and questGui.Visible == true)
-
-                if runFarm and questActive then
-                    local guiQuest = readQuestFromGui(questGui)
-                    if guiQuest and guiQuest.mob ~= quest.mob then
-                        activeTargetMob = nil
-                        pcall(function()
-                            ReplicatedStorage.Remotes.CommF_:InvokeServer("AbandonQuest")
-                        end)
-                        if _G.Spooky_Log then _G.Spooky_Log("New Tier: " .. quest.mob) end
-                        task.wait(0.4)
-                        continue
-                    end
-                end
-
-                if runQuestOnly and questActive then
-                    local guiQuest = readQuestFromGui(questGui)
-                    if guiQuest then
-                        quest = guiQuest
-                    end
-                end
-
-                if lastAnnouncedMob ~= quest.mob then
-                    lastAnnouncedMob = quest.mob
-                    activeTargetMob = nil
-                    if _G.Spooky_Log then
-                        _G.Spooky_Log(string.format("[Sea %d] Farm: %s", CurrentSea, quest.mob))
-                    end
-                end
-
-                if processSubmergedWarp(hrp, quest) then
-                    task.wait(0.2)
-                    continue
-                end
-
-                -- TRẠNG THÁI A: CHƯA CÓ NHIỆM VỤ -> BAY TỚI NPC NHẬN NHIỆM VỤ
-                if not questActive then
-                    activeTargetMob = nil
-                    local npcGoal = quest.npcPos + Vector3.new(0, 3, 0)
-                    setPilotTarget(npcGoal, true)
-
-                    if (hrp.Position - npcGoal).Magnitude <= 16 then
-                        if os.clock() - lastQuestInvokeTime >= 1.0 then
-                            lastQuestInvokeTime = os.clock()
-                            pcall(function()
-                                ReplicatedStorage.Remotes.CommF_:InvokeServer("StartQuest", quest.qName, quest.qLv)
-                            end)
-                        end
-                    end
-
-                -- TRẠNG THÁI B: ĐÃ CÓ NHIỆM VỤ -> ĐÁNH QUÁI TẠI BÃI (NẾU BẬT FARM LEVEL)
-                elseif runFarm then
-                    equipSelectedWeapon(char)
-                    local enemies = workspace:FindFirstChild("Enemies")
-
-                    -- Kiểm tra mục tiêu đang khóa còn sống và vẫn nằm trong bãi quái (<= 220 studs từ tâm bãi) không
-                    if activeTargetMob then
-                        local tHrp = activeTargetMob:FindFirstChild("HumanoidRootPart")
-                        local tHum = activeTargetMob:FindFirstChildOfClass("Humanoid")
-                        local outOfCamp = tHrp and ((tHrp.Position - quest.mobPos).Magnitude > 220)
-                        if not (activeTargetMob.Parent and tHrp and tHum and tHum.Health > 0 and stripMobLevel(activeTargetMob.Name) == quest.mob) or outOfCamp then
-                            activeTargetMob = nil
-                        end
-                    end
-
-                    -- Tìm quái gần bãi/gần nhân vật nhất nhưng bắt buộc nằm trong bán kính 220 studs quanh tâm bãi quái
-                    if not activeTargetMob and enemies then
-                        local bestDist = math.huge
-                        for _, mob in ipairs(enemies:GetChildren()) do
-                            local mHrp = mob:FindFirstChild("HumanoidRootPart")
-                            local mHum = mob:FindFirstChildOfClass("Humanoid")
-                            if mHrp and mHum and mHum.Health > 0 and stripMobLevel(mob.Name) == quest.mob then
-                                if (mHrp.Position - quest.mobPos).Magnitude <= 220 then
-                                    local d = (hrp.Position - mHrp.Position).Magnitude
-                                    if d < bestDist then
-                                        bestDist = d
-                                        activeTargetMob = mob
-                                    end
-                                end
-                            end
-                        end
-                    end
-
-                    if activeTargetMob and activeTargetMob:FindFirstChild("HumanoidRootPart") then
-                        local targetHrp = activeTargetMob.HumanoidRootPart
-
-                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - targetHrp.Position).Magnitude <= 140 then
-                            pcall(function()
-                                if sethiddenproperty then
-                                    sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
-                                end
-                            end)
-                            pcall(function()
-                                targetHrp.AssemblyLinearVelocity = Vector3.zero
-                                targetHrp.CanCollide = false
-                            end)
-                            for _, mob in ipairs(enemies:GetChildren()) do
-                                if mob ~= activeTargetMob and stripMobLevel(mob.Name) == quest.mob then
-                                    local mHrp = mob:FindFirstChild("HumanoidRootPart")
-                                    local mHum = mob:FindFirstChildOfClass("Humanoid")
-                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - targetHrp.Position).Magnitude <= 180 then
-                                        mHrp.CFrame = targetHrp.CFrame
-                                        mHrp.CanCollide = false
-                                        mHrp.AssemblyLinearVelocity = Vector3.zero
-                                        mHrp.Size = Vector3.new(60, 60, 60)
-                                    end
-                                end
-                            end
-                        end
-
-                        local hoverGoal = targetHrp.Position + Vector3.new(0, StudioConfig.HoverHeight, 0)
-                        setPilotTarget(hoverGoal, true)
-
-                        if not FeatureStates["FastAttack"] and (hrp.Position - hoverGoal).Magnitude <= math.max(30, StudioConfig.AttackRange) then
-                            performNormalAttack(char)
-                        end
-                    else
-                        -- Chưa thấy quái sống: giữ vị trí ổn định ngay trên tâm bãi quái chờ hồi sinh
-                        setPilotTarget(quest.mobPos + Vector3.new(0, StudioConfig.HoverHeight, 0), true)
-                    end
-                else
-                    clearPilot()
-                end
-            elseif wasAutoRunning then
-                wasAutoRunning = false
-                activeTargetMob = nil
-                clearPilot()
-                updateNoClipLoop()
-            end
+    if FeatureStates["WalkSpeedModifier"] then
+        hum.WalkSpeed = Config.WalkSpeed
+    end
+    if FeatureStates["JumpPowerModifier"] then
+        hum.UseJumpPower = true
+        hum.JumpPower = Config.JumpPower
+    end
+    if FeatureStates["InfiniteEnergy"] then
+        local energy = char:FindFirstChild("Energy")
+        if energy and energy:IsA("NumberValue") then
+            energy.Value = energy.MaxValue
         end
     end
-end)
+    if FeatureStates["InfiniteSoru"] then
+        pcall(function()
+            for _, v in ipairs(getgc(true)) do
+                if type(v) == "table" and rawget(v, "SoruCooldown") then
+                    rawset(v, "SoruCooldown", 0)
+                end
+            end
+        end)
+    end
 
--- 8. Vòng lặp Auto Stats
-task.spawn(function()
-    while task.wait(0.5) do
-        if not isCurrentSession() then break end
-        if FeatureStates["AutoStats"] then
-            local statKey = StudioConfig.StatTarget
-            if statKey == "Fruit" then statKey = "Demon Fruit" end
-            pcall(function()
-                ReplicatedStorage.Remotes.CommF_:InvokeServer("AddPoint", statKey, 1)
-            end)
+    -- Fly Controller
+    if FeatureStates["Fly"] then
+        if not flyBV or not flyBV.Parent then
+            flyBV = Instance.new("BodyVelocity")
+            flyBV.MaxForce = Vector3.new(9e4, 9e4, 9e4)
+            flyBV.Parent = hrp
+        end
+        if not flyBG or not flyBG.Parent then
+            flyBG = Instance.new("BodyGyro")
+            flyBG.MaxTorque = Vector3.new(9e4, 9e4, 9e4)
+            flyBG.P = 9e4
+            flyBG.Parent = hrp
+        end
+        local cam = Workspace.CurrentCamera
+        local moveDir = hum.MoveDirection
+        flyBG.CFrame = cam.CFrame
+        if moveDir.Magnitude > 0 then
+            flyBV.Velocity = (cam.CFrame.LookVector * (moveDir:Dot(cam.CFrame.LookVector)) + cam.CFrame.RightVector * (moveDir:Dot(cam.CFrame.RightVector))).Unit * Config.FlySpeed
+        else
+            flyBV.Velocity = Vector3.zero
+        end
+    else
+        if flyBV then flyBV:Destroy() flyBV = nil end
+        if flyBG then flyBG:Destroy() flyBG = nil end
+    end
+end))
+
+-- RenderStepped Loop: Aimbot, Camera Lock, Spectate
+registerConnection(RunService.RenderStepped:Connect(function()
+    if not isCurrentSession() then return end
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+
+    if FeatureStates["SpectatePlayer"] and Config.SelectedPlayer ~= "" then
+        local targetPlr = Players:FindFirstChild(Config.SelectedPlayer)
+        if targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChildOfClass("Humanoid") then
+            cam.CameraSubject = targetPlr.Character:FindFirstChildOfClass("Humanoid")
         end
     end
-end)
 
--- 9. Entity Markers (ESP Players / Devil Fruits / Chests)
-local espFolder = Instance.new("Folder")
-espFolder.Name = "Spooky_ESP_Markers"
-espFolder.Parent = TargetParent
+    if FeatureStates["Aimbot"] or FeatureStates["CameraLock"] then
+        local closestRoot = nil
+        local shortestDist = Config.AimFOV
+        local center = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
 
-local function clearAllMarkers()
-    for _, child in ipairs(espFolder:GetChildren()) do
-        pcall(function() child:Destroy() end)
-    end
-end
-
-local function attachMarker(adornee, key, text, color)
-    if not adornee or not adornee.Parent then return end
-    local existing = espFolder:FindFirstChild(key)
-    if existing then
-        existing.Adornee = adornee
-        local lbl = existing:FindFirstChildOfClass("TextLabel")
-        if lbl then lbl.Text = text end
-        return
-    end
-    local bb = Instance.new("BillboardGui")
-    bb.Name = key
-    bb.Adornee = adornee
-    bb.Size = UDim2.new(0, 180, 0, 28)
-    bb.StudsOffset = Vector3.new(0, 3, 0)
-    bb.AlwaysOnTop = true
-    bb.Parent = espFolder
-
-    local lbl = Instance.new("TextLabel", bb)
-    lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.GothamBold
-    lbl.Text = text
-    lbl.TextSize = 11
-    lbl.TextColor3 = color
-    lbl.TextStrokeTransparency = 0.3
-end
-
-local function setEntityMarkers(enabled)
-    disconnectConnection("EntityMarkers")
-    if not enabled then
-        clearAllMarkers()
-        return
-    end
-
-    local lastScan = 0
-    bindConnection("EntityMarkers", RunService.Heartbeat:Connect(function()
-        if not FeatureStates["EntityMarkers"] then return end
-        if os.clock() - lastScan < 0.6 then return end
-        lastScan = os.clock()
-
-        local myChar = LocalPlayer.Character
-        local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
-        if not myHrp then return end
-
-        local validKeys = {}
-
-        -- ESP Người chơi
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character then
-                local pHrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                local pHum = plr.Character:FindFirstChildOfClass("Humanoid")
-                if pHrp and pHum and pHum.Health > 0 then
-                    local dist = math.floor((myHrp.Position - pHrp.Position).Magnitude)
-                    local key = "Plr_" .. plr.UserId
-                    validKeys[key] = true
-                    attachMarker(pHrp, key, string.format("%s [%dm]", plr.DisplayName, dist), Color3.fromRGB(110, 210, 255))
+                if not FeatureStates["IgnoreSameTeam"] or plr.Team ~= LocalPlayer.Team then
+                    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                    local part = plr.Character:FindFirstChild(Config.AimPart) or plr.Character:FindFirstChild("HumanoidRootPart")
+                    if hum and part and hum.Health > 0 then
+                        local screenPos, onScreen = cam:WorldToViewportPoint(part.Position)
+                        if onScreen then
+                            local mag = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                            if mag < shortestDist then
+                                shortestDist = mag
+                                closestRoot = part
+                            end
+                        end
+                    end
                 end
             end
         end
 
-        -- ESP Trái Ác Quỷ & Rương
-        for _, obj in ipairs(workspace:GetChildren()) do
-            if (obj:IsA("Tool") or obj:IsA("Model")) and string.find(obj.Name, "Fruit") then
-                local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
-                if handle then
-                    local dist = math.floor((myHrp.Position - handle.Position).Magnitude)
-                    local key = "Fruit_" .. obj:GetDebugId()
-                    validKeys[key] = true
-                    attachMarker(handle, key, string.format("[Fruit] %s [%dm]", obj.Name, dist), Color3.fromRGB(255, 110, 220))
-                end
-            elseif string.find(obj.Name, "Chest") and obj:IsA("BasePart") then
-                local dist = math.floor((myHrp.Position - obj.Position).Magnitude)
-                if dist <= 1500 then
-                    local key = "Chest_" .. obj:GetDebugId()
-                    validKeys[key] = true
-                    attachMarker(obj, key, string.format("[Chest] [%dm]", dist), Color3.fromRGB(255, 215, 75))
-                end
-            end
+        if closestRoot then
+            cam.CFrame = CFrame.new(cam.CFrame.Position, closestRoot.Position)
         end
+    end
+end))
 
-        for _, marker in ipairs(espFolder:GetChildren()) do
-            if not validKeys[marker.Name] then
-                marker:Destroy()
-            end
-        end
-    end))
-end
-
--- 10. Auto Collect (Tự động bay nhặt Trái Ác Quỷ rơi trên bản đồ)
+-- Vòng lặp cập nhật Home Stats & ESP định kỳ (0.75s)
 task.spawn(function()
-    while task.wait(0.8) do
-        if not isCurrentSession() then break end
-        if FeatureStates["AutoCollect"] and not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"]) then
+    while isCurrentSession() do
+        pcall(function()
+            local data = LocalPlayer:FindFirstChild("Data")
+            local lvl = data and data:FindFirstChild("Level") and data.Level.Value or 1
+            local beli = data and data:FindFirstChild("Beli") and data.Beli.Value or 0
+            local frag = data and data:FindFirstChild("Fragments") and data.Fragments.Value or 0
+            local race = data and data:FindFirstChild("Race") and data.Race.Value or "Human"
+            local fruit = data and data:FindFirstChild("DevilFruit") and data.DevilFruit.Value or "None"
+            if fruit == "" then fruit = "None" end
+            local seaTxt = World1 and "Sea 1" or (World2 and "Sea 2" or (World3 and "Sea 3" or "Sub-Place"))
+
+            if playerLevelLbl then playerLevelLbl.Text = string.format("Lv. %s  •  %s", tostring(lvl), seaTxt) end
+            if playerBeliLbl then playerBeliLbl.Text = string.format("$%s  •  %sf", tostring(beli), tostring(frag)) end
+            if playerRaceLbl then playerRaceLbl.Text = string.format("%s  •  %s", tostring(race), tostring(fruit)) end
+            local ls = LocalPlayer:FindFirstChild("leaderstats")
+            local bounty = ls and ls:FindFirstChild("Bounty/Honor") and ls["Bounty/Honor"].Value or 0
+            local teamName = LocalPlayer.Team and LocalPlayer.Team.Name or "Pirates"
+            if playerBountyLbl then playerBountyLbl.Text = string.format("%s  •  %s", tostring(bounty), teamName) end
+        end)
+
+        pcall(refreshAllESP)
+        task.wait(0.75)
+    end
+end)
+
+-- Vòng lặp Farm Chính (Level, Boss, Mastery, Nearest Mob, Material, Elite Hunter, Raid, Sea Events)
+task.spawn(function()
+    while isCurrentSession() do
+        task.wait(0.12)
+        pcall(function()
             local char = LocalPlayer.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                for _, obj in ipairs(workspace:GetChildren()) do
-                    if (obj:IsA("Tool") or obj:IsA("Model")) and string.find(obj.Name, "Fruit") then
-                        local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
-                        if handle then
-                            if _G.Spooky_Log then _G.Spooky_Log("Collecting: " .. obj.Name) end
-                            setPilotTarget(handle.Position, true)
+            local hum = getHumanoid()
+            local hrp = getHRP()
+            if not char or not hum or not hrp or hum.Health <= 0 then return end
+
+            -- Safe Mode Check
+            if FeatureStates["SafeMode"] then
+                local hpPct = (hum.Health / math.max(1, hum.MaxHealth)) * 100
+                if hpPct <= Config.SafeModeHP then
+                    tweenToCFrame(hrp.CFrame + Vector3.new(0, 350, 0), 400)
+                    return
+                end
+            end
+
+            -- Auto Haki
+            if FeatureStates["AutoBusoHaki"] then ensureBusoHaki() end
+            if FeatureStates["AutoObservationHaki"] then ensureKenHaki() end
+
+            -- Auto Activate Race Skill
+            if FeatureStates["AutoActivateRaceSkill"] then
+                fireCommE("ActivateAbility")
+                invokeCommF("RaceV4", "Activate")
+            end
+
+            -- Fast Attack độc lập nếu bật
+            if FeatureStates["FastAttack"] then
+                performFastAttack()
+            end
+
+            -- Kill Aura
+            if FeatureStates["KillAura"] then
+                ensureBusoHaki()
+                equipWeaponByMode(Config.SelectedWeapon)
+                performFastAttack()
+            end
+
+            -- 1. Auto Farm Level / Auto Quest
+            if FeatureStates["AutoFarmLevel"] then
+                local qName, qIdx, mobName, questCF, mobSpawnCF = getLevelQuestInfo()
+                local questGui = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
+                local hasQuest = questGui and questGui.Visible
+
+                if not FeatureStates["AutoQuestBypass"] and not hasQuest then
+                    if (hrp.Position - questCF.Position).Magnitude > 12 then
+                        tweenToCFrame(questCF)
+                    else
+                        invokeCommF("StartQuest", qName, qIdx)
+                    end
+                else
+                    local targetMob = nil
+                    local enemies = Workspace:FindFirstChild("Enemies")
+                    if enemies then
+                        for _, mob in ipairs(enemies:GetChildren()) do
+                            local mHum = mob:FindFirstChildOfClass("Humanoid")
+                            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                            if mob.Name == mobName and mHum and mRoot and mHum.Health > 0 then
+                                targetMob = mob
+                                break
+                            end
+                        end
+                    end
+
+                    if targetMob then
+                        local mRoot = targetMob.HumanoidRootPart
+                        local mHum = targetMob:FindFirstChildOfClass("Humanoid")
+                        ensureBusoHaki()
+
+                        -- Chuyển vũ khí Mastery nếu HP quái thấp
+                        if (FeatureStates["AutoFarmFruitMastery"] or FeatureStates["AutoFarmGunMastery"] or FeatureStates["AutoFarmSwordMastery"])
+                            and (mHum.Health / math.max(1, mHum.MaxHealth)) * 100 <= Config.MasteryHealthPct then
+                            if FeatureStates["AutoFarmFruitMastery"] then equipWeaponByMode("Blox Fruit")
+                            elseif FeatureStates["AutoFarmGunMastery"] then equipWeaponByMode("Gun")
+                            elseif FeatureStates["AutoFarmSwordMastery"] then equipWeaponByMode("Sword") end
+                        else
+                            equipWeaponByMode(Config.SelectedWeapon)
+                        end
+
+                        tweenToCFrame(mRoot.CFrame * CFrame.new(0, Config.FarmDistance, 0))
+                        if FeatureStates["BringMobs"] then
+                            bringEnemiesTo(mRoot.Position, mobName)
+                        end
+                        performFastAttack()
+                    else
+                        tweenToCFrame(mobSpawnCF * CFrame.new(0, Config.FarmDistance, 0))
+                    end
+                end
+                return
+            end
+
+            -- 2. Auto Farm Nearest Mob / Mastery / Material
+            if FeatureStates["AutoFarmNearestMob"] or FeatureStates["AutoFarmMastery"]
+                or FeatureStates["AutoFarmFruitMastery"] or FeatureStates["AutoFarmSwordMastery"]
+                or FeatureStates["AutoFarmGunMastery"] or FeatureStates["AutoFarmMaterial"]
+                or FeatureStates["AutoFarmSelectedMaterial"] then
+                local enemies = Workspace:FindFirstChild("Enemies")
+                local nearest, bestDist = nil, math.huge
+                if enemies then
+                    for _, mob in ipairs(enemies:GetChildren()) do
+                        local mHum = mob:FindFirstChildOfClass("Humanoid")
+                        local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                        if mHum and mRoot and mHum.Health > 0 then
+                            local d = (mRoot.Position - hrp.Position).Magnitude
+                            if d < bestDist then
+                                bestDist = d
+                                nearest = mob
+                            end
+                        end
+                    end
+                end
+                if nearest then
+                    ensureBusoHaki()
+                    if FeatureStates["AutoFarmFruitMastery"] then equipWeaponByMode("Blox Fruit")
+                    elseif FeatureStates["AutoFarmSwordMastery"] then equipWeaponByMode("Sword")
+                    elseif FeatureStates["AutoFarmGunMastery"] then equipWeaponByMode("Gun")
+                    else equipWeaponByMode(Config.SelectedWeapon) end
+
+                    local mRoot = nearest.HumanoidRootPart
+                    tweenToCFrame(mRoot.CFrame * CFrame.new(0, Config.FarmDistance, 0))
+                    if FeatureStates["BringMobs"] then
+                        bringEnemiesTo(mRoot.Position, nearest.Name)
+                    end
+                    performFastAttack()
+                end
+                return
+            end
+
+            -- 3. Auto Farm Boss / All Bosses / Elite Hunter
+            if FeatureStates["AutoFarmBoss"] or FeatureStates["AutoFarmAllBosses"] or FeatureStates["AutoFarmEliteHunter"] then
+                if FeatureStates["AutoFarmEliteHunter"] then
+                    invokeCommF("EliteHunter")
+                end
+                local enemies = Workspace:FindFirstChild("Enemies")
+                if enemies then
+                    for _, mob in ipairs(enemies:GetChildren()) do
+                        local mHum = mob:FindFirstChildOfClass("Humanoid")
+                        local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                        if mHum and mRoot and mHum.Health > 0 then
+                            local isElite = string.find(mob.Name, "Diablo") or string.find(mob.Name, "Deandre") or string.find(mob.Name, "Urban")
+                            local isBoss = string.find(mob.Name, "Boss") or mHum.MaxHealth >= 25000
+                            if (FeatureStates["AutoFarmEliteHunter"] and isElite) or ((FeatureStates["AutoFarmBoss"] or FeatureStates["AutoFarmAllBosses"]) and isBoss) then
+                                ensureBusoHaki()
+                                equipWeaponByMode(Config.SelectedWeapon)
+                                tweenToCFrame(mRoot.CFrame * CFrame.new(0, Config.FarmDistance + 4, 0))
+                                performFastAttack()
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- 4. Auto Raid / Auto Complete Raid / Auto Farm Raid Boss
+            if FeatureStates["AutoRaid"] or FeatureStates["AutoCompleteRaid"] or FeatureStates["AutoFarmRaidBoss"] then
+                local enemies = Workspace:FindFirstChild("Enemies")
+                if enemies then
+                    for _, mob in ipairs(enemies:GetChildren()) do
+                        local mHum = mob:FindFirstChildOfClass("Humanoid")
+                        local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                        if mHum and mRoot and mHum.Health > 0 then
+                            ensureBusoHaki()
+                            equipWeaponByMode(Config.SelectedWeapon)
+                            tweenToCFrame(mRoot.CFrame * CFrame.new(0, Config.FarmDistance + 6, 0))
+                            bringEnemiesTo(mRoot.Position)
+                            performFastAttack()
+                            return
+                        end
+                    end
+                end
+                -- Chuyển đảo kế tiếp trong Raid
+                local map = Workspace:FindFirstChild("Map")
+                local raidMap = map and map:FindFirstChild("RaidMap")
+                if raidMap then
+                    for idx = 5, 1, -1 do
+                        local isl = raidMap:FindFirstChild("Island " .. idx)
+                        local part = isl and isl:FindFirstChildWhichIsA("BasePart")
+                        if part then
+                            tweenToCFrame(part.CFrame * CFrame.new(0, 45, 0))
                             break
                         end
                     end
                 end
             end
+
+            -- 5. Auto Sea Events (Sea Beast, Leviathan, Pirate Ship)
+            if FeatureStates["AutoSeaBeast"] or FeatureStates["AutoLeviathanHunt"] or FeatureStates["AutoSeaEventFarm"] then
+                local seaBeasts = Workspace:FindFirstChild("SeaBeasts")
+                if seaBeasts then
+                    for _, sb in ipairs(seaBeasts:GetChildren()) do
+                        local root = sb:FindFirstChild("HumanoidRootPart") or sb:FindFirstChildWhichIsA("BasePart")
+                        if root then
+                            ensureBusoHaki()
+                            equipWeaponByMode("Blox Fruit")
+                            tweenToCFrame(root.CFrame * CFrame.new(0, 45, 0))
+                            performFastAttack()
+                            return
+                        end
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- Vòng lặp Quản Lý Fruit, Raid Chip, Shop, Stats, Special Collectibles & FISHING SYSTEM (1.0s)
+local lastFruitNotified = ""
+local fishCycleCount = 0
+task.spawn(function()
+    while isCurrentSession() do
+        task.wait(1.0)
+        pcall(function()
+            -- A. Fruit System
+            if FeatureStates["FruitNotifier"] or FeatureStates["AutoFindFruit"] or FeatureStates["AutoCollectFruit"]
+                or FeatureStates["AutoBringFruit"] or FeatureStates["AutoTeleportToFruit"] then
+                local foundFruit = nil
+                for _, obj in ipairs(Workspace:GetChildren()) do
+                    if string.find(string.lower(obj.Name), "fruit") then
+                        local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+                        if handle then
+                            foundFruit = obj
+                            if FeatureStates["FruitNotifier"] and lastFruitNotified ~= obj.Name then
+                                lastFruitNotified = obj.Name
+                                notifyToggle("Fruit Spawned: " .. obj.Name, true)
+                                sendDiscordWebhook("Devil Fruit Spawned!", "Detected **" .. obj.Name .. "** in current server!")
+                            end
+                            if FeatureStates["AutoBringFruit"] then
+                                local hrp = getHRP()
+                                if hrp then handle.CFrame = hrp.CFrame end
+                            end
+                            if FeatureStates["AutoCollectFruit"] or FeatureStates["AutoTeleportToFruit"] or FeatureStates["AutoFindFruit"] then
+                                tweenToCFrame(handle.CFrame)
+                            end
+                            break
+                        end
+                    end
+                end
+                if not foundFruit and FeatureStates["ServerHopForFruit"] then
+                    serverHop(false)
+                end
+            end
+
+            if FeatureStates["AutoStoreFruit"] then
+                local bp = LocalPlayer:FindFirstChild("Backpack")
+                local char = LocalPlayer.Character
+                for _, container in ipairs({ bp, char }) do
+                    if container then
+                        for _, item in ipairs(container:GetChildren()) do
+                            if item:IsA("Tool") and string.find(item.Name, "Fruit") then
+                                local originalName = item:GetAttribute("OriginalName") or item.Name
+                                invokeCommF("StoreFruit", originalName, item)
+                            end
+                        end
+                    end
+                end
+            end
+
+            if FeatureStates["AutoBuyRandomFruit"] or FeatureStates["AutoBuyFruit"] then
+                invokeCommF("Cousin", "Buy")
+            end
+
+            if FeatureStates["AutoBuyFruitStock"] then
+                local stock = invokeCommF("GetFruits")
+                if type(stock) == "table" then
+                    for _, f in ipairs(stock) do
+                        if f.OnSale and f.Name then
+                            invokeCommF("PurchaseRawFruit", f.Name, false)
+                        end
+                    end
+                end
+            end
+
+            if FeatureStates["AutoBuyMirageStock"] then
+                local stock = invokeCommF("GetFruits", true)
+                if type(stock) == "table" then
+                    for _, f in ipairs(stock) do
+                        if f.OnSale and f.Name then
+                            invokeCommF("PurchaseRawFruit", f.Name, true)
+                        end
+                    end
+                end
+            end
+
+            -- B. Raid Chip & Awakening
+            if FeatureStates["AutoBuyRaidChip"] or FeatureStates["AutoBuyRaidChipShop"] then
+                invokeCommF("RaidsNpc", "Select", Config.SelectedRaidChip)
+            end
+            if FeatureStates["AutoLawRaid"] then
+                invokeCommF("BlackbeardReward", "Microchip", "2")
+            end
+            if FeatureStates["AutoAwakening"] then
+                invokeCommF("Awakener", "Check")
+                invokeCommF("Awakener", "Awaken")
+            end
+
+            -- C. Shop & Stats
+            if FeatureStates["AutoBuyFightingStyle"] then
+                invokeCommF("Buy" .. Config.SelectedStyle)
+            end
+            if FeatureStates["AutoBuyLegendarySword"] then
+                invokeCommF("LegendarySwordDealer", "1")
+                invokeCommF("LegendarySwordDealer", "2")
+                invokeCommF("LegendarySwordDealer", "3")
+            end
+            if FeatureStates["AutoBuyBuso"] then invokeCommF("BuyHaki", "Buso") end
+            if FeatureStates["AutoBuyGeppo"] then invokeCommF("BuyHaki", "Geppo") end
+            if FeatureStates["AutoBuySoru"] then invokeCommF("BuyHaki", "Soru") end
+            if FeatureStates["AutoBuyKen"] then invokeCommF("BuyHaki", "Ken") end
+            if FeatureStates["AutoBuyAuraColor"] then
+                invokeCommF("ColorsDealer", "1")
+                invokeCommF("ColorsDealer", "2")
+            end
+            if FeatureStates["AutoSpendStats"] then
+                invokeCommF("AddPoint", Config.SelectedStat, 3)
+            end
+
+            -- D. Special Items & Race V2/V3/V4
+            if FeatureStates["AutoCollectBones"] then
+                invokeCommF("Bones", "Buy", 1, 1)
+            end
+            if FeatureStates["AutoRaceV2"] then
+                invokeCommF("Alchemist", "1")
+                invokeCommF("Alchemist", "2")
+            end
+            if FeatureStates["AutoRaceV3"] then
+                invokeCommF("Wenlocktoad", "1")
+                invokeCommF("Wenlocktoad", "2")
+            end
+            if FeatureStates["AutoObtainCDK"] then
+                invokeCommF("CDKQuest", "Progress", "Good")
+                invokeCommF("CDKQuest", "Progress", "Evil")
+            end
+            if FeatureStates["AutoObtainTTK"] then
+                invokeCommF("MysteriousMan", "1")
+                invokeCommF("MysteriousMan", "2")
+            end
+
+            -- E. [13] FISHING SYSTEM (AUTO FISHING + AUTO SELL FISH)
+            if FeatureStates["AutoBuyBait"] or FeatureStates["AutoBuyBaitShop"] then
+                invokeCommF("Fishing", "BuyBait", Config.SelectedBait, 5)
+                invokeCommF("BuyBait", Config.SelectedBait, 5)
+            end
+
+            if FeatureStates["AutoFishingQuest"] then
+                invokeCommF("Fishing", "StartQuest")
+                invokeCommF("FishingQuest", "Accept")
+            end
+
+            if FeatureStates["AutoCompleteFishingQuest"] then
+                invokeCommF("Fishing", "CompleteQuest")
+                invokeCommF("FishingQuest", "Claim")
+            end
+
+            if FeatureStates["AutoSelectFishingRod"] or FeatureStates["AutoFishing"] then
+                local char = LocalPlayer.Character
+                local hum = getHumanoid()
+                local bp = LocalPlayer:FindFirstChild("Backpack")
+                if char and hum and bp then
+                    local currentRod = nil
+                    for _, t in ipairs(char:GetChildren()) do
+                        if t:IsA("Tool") and string.find(string.lower(t.Name), "rod") then
+                            currentRod = t
+                            break
+                        end
+                    end
+                    if not currentRod then
+                        for _, t in ipairs(bp:GetChildren()) do
+                            if t:IsA("Tool") and string.find(string.lower(t.Name), "rod") then
+                                if Config.SelectedRod == "Auto Best Rod" or t.Name == Config.SelectedRod then
+                                    pcall(function() hum:EquipTool(t) end)
+                                    currentRod = t
+                                    break
+                                end
+                            end
+                        end
+                    end
+
+                    if FeatureStates["AutoFishing"] and currentRod then
+                        pcall(function() currentRod:Activate() end)
+                        invokeCommF("Fishing", "Cast")
+                        invokeCommF("Fishing", "Reel")
+                        fishCycleCount += 1
+                    end
+                end
+            end
+
+            if FeatureStates["AutoSellFish"] then
+                local bp = LocalPlayer:FindFirstChild("Backpack")
+                local fishInBag = 0
+                if bp then
+                    for _, item in ipairs(bp:GetChildren()) do
+                        local lower = string.lower(item.Name)
+                        if string.find(lower, "fish") or string.find(lower, "shark") or string.find(lower, "tuna")
+                            or string.find(lower, "salmon") or string.find(lower, "crab") or string.find(lower, "squid") then
+                            fishInBag += 1
+                        end
+                    end
+                end
+                if fishInBag >= (Config.FishSellThreshold or 10) or fishCycleCount >= (Config.FishSellThreshold or 10) then
+                    fishCycleCount = 0
+                    sellAllFishNow()
+                end
+            end
+        end)
+    end
+end)
+
+-- ============================================================================
+-- 15. TỰ ĐỘNG TẢI CONFIG ĐÃ LƯU & HOÀN TẤT KHỞI ĐỘNG
+-- ============================================================================
+pcall(function()
+    if readfile and isfile and isfile(CONFIG_FILE_NAME) then
+        local decoded = HttpService:JSONDecode(readfile(CONFIG_FILE_NAME))
+        if type(decoded) == "table" then
+            if decoded.theme and _G.ApplyTheme then
+                _G.ApplyTheme(decoded.theme)
+            end
+            if type(decoded.config) == "table" then
+                for k, v in pairs(decoded.config) do
+                    Config[k] = v
+                end
+            end
+            if type(decoded.features) == "table" then
+                for k, v in pairs(decoded.features) do
+                    if v == true and k ~= "BlackScreen" and k ~= "WhiteScreen" then
+                        setFeatureState(k, true, false)
+                    end
+                end
+            end
+            if _G.Spooky_Log then _G.Spooky_Log("Loaded Saved Config") end
         end
     end
 end)
 
--- 11. Tối ưu đồ họa & Rejoin
-local function optimizeGraphics()
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") then
-            obj.Material = Enum.Material.SmoothPlastic
-            obj.Reflectance = 0
-        elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire") then
-            obj.Enabled = false
-        end
-    end
-    Lighting.GlobalShadows = false
-    Lighting.FogEnd = 9e9
-    if _G.Spooky_Log then _G.Spooky_Log("Graphics Optimized") end
-end
-
-local function rejoinSession()
-    if _G.Spooky_Log then _G.Spooky_Log("Rejoining server...") end
-    TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
-end
-
--- Dọn dẹp vật thể phụ (ESP, BodyVelocity, Tween) khi người dùng bấm X đóng hẳn UI
-bindConnection("SessionWatchdog", RunService.Heartbeat:Connect(function()
-    if not isCurrentSession() then
-        clearPilot()
-        clearAllMarkers()
-        pcall(function() espFolder:Destroy() end)
-        local char = LocalPlayer.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            if hrp:FindFirstChild("SpookyPilotBV") then hrp.SpookyPilotBV:Destroy() end
-            if hrp:FindFirstChild("SpookyFlyBV") then hrp.SpookyFlyBV:Destroy() end
-            if hrp:FindFirstChild("SpookyFlyBG") then hrp.SpookyFlyBG:Destroy() end
-        end
-        disconnectConnection("SessionWatchdog")
-    end
-end))
-
--- ==========================================
--- BỘ DỰNG TRANG & GẮN CÁC CONTROL VÀO 5 TAB
--- ==========================================
-local LAYOUT = {
-    CARD_GAP        = 8,
-    CARD_HEADER_H   = 30,
-    CARD_PAD_BOTTOM = 10,
-    ROW_H           = 30,
-    ROW_GAP         = 8,
-    SLIDER_H        = 38,
-    SLIDER_GAP      = 8,
-    COL2_X1         = 6,
-    COL2_X2         = 200,
-    COL2_SIZE       = UDim2.new(0, 188, 0, 30),
-    FULL_X          = 6,
-    FULL_SIZE       = UDim2.new(1, -12, 0, 30),
-}
-
-local function createPageBuilder(pageName)
-    local page = createScrollPage(pageName, 360)
-    local builder = {
-        page = page,
-        nextCardY = 6,
-    }
-
-    function builder:addCard(titleText, buildFn)
-        local card = makeCard(self.page, titleText, 60, self.nextCardY)
-        local cursorY = LAYOUT.CARD_HEADER_H
-        local lastGap = 0
-        local ctx = { card = card }
-
-        function ctx:rowFull(createFn)
-            local y = cursorY
-            lastGap = LAYOUT.ROW_GAP
-            cursorY = cursorY + LAYOUT.ROW_H + lastGap
-            return createFn(card, LAYOUT.FULL_SIZE, UDim2.new(0, LAYOUT.FULL_X, 0, y))
-        end
-
-        function ctx:row2(leftFn, rightFn)
-            local y = cursorY
-            lastGap = LAYOUT.ROW_GAP
-            cursorY = cursorY + LAYOUT.ROW_H + lastGap
-            local leftCtrl = leftFn and leftFn(card, LAYOUT.COL2_SIZE, UDim2.new(0, LAYOUT.COL2_X1, 0, y))
-            local rightCtrl = rightFn and rightFn(card, LAYOUT.COL2_SIZE, UDim2.new(0, LAYOUT.COL2_X2, 0, y))
-            return leftCtrl, rightCtrl
-        end
-
-        function ctx:row3(fn1, fn2, fn3)
-            local y = cursorY
-            lastGap = LAYOUT.ROW_GAP
-            cursorY = cursorY + LAYOUT.ROW_H + lastGap
-            local c1 = fn1 and fn1(card, BW, UDim2.new(0, X1, 0, y))
-            local c2 = fn2 and fn2(card, BW, UDim2.new(0, X2, 0, y))
-            local c3 = fn3 and fn3(card, BW, UDim2.new(0, X3, 0, y))
-            return c1, c2, c3
-        end
-
-        function ctx:slider(labelText, minV, maxV, defV, isFloat, step, suffix, callback)
-            local y = cursorY
-            lastGap = LAYOUT.SLIDER_GAP
-            cursorY = cursorY + LAYOUT.SLIDER_H + lastGap
-            return createSlider(card, labelText, minV, maxV, defV, isFloat, step, suffix, callback, UDim2.new(0, LAYOUT.FULL_X, 0, y))
-        end
-
-        buildFn(ctx)
-
-        local finalHeight = math.max(50, cursorY - lastGap + LAYOUT.CARD_PAD_BOTTOM)
-        card.Size = UDim2.new(1, -10, 0, finalHeight)
-        self.nextCardY = self.nextCardY + finalHeight + LAYOUT.CARD_GAP
-        self.page.CanvasSize = UDim2.new(0, 0, 0, math.max(353, self.nextCardY + 8))
-        return card
-    end
-
-    return builder
-end
-
--- ------------------------------------------
--- TAB 1: Main (Combat & Farm Level 2800)
--- ------------------------------------------
-do
-    local mainTab = createPageBuilder("Main_Page")
-
-    mainTab:addCard("Combat & Farm (Update 30)", function(c)
-        c:rowFull(function(parent, size, pos)
-            return createCycleButton(parent, "Weapon", { "Melee", "Sword", "Fruit" }, 1, size, pos, function(choice)
-                StudioConfig.Weapon = choice
-            end)
-        end)
-
-        c:row2(
-            function(parent, size, pos)
-                return createToggleButton(parent, "FarmLevel", "Farm Level", size, pos, function(state)
-                    updateNoClipLoop()
-                    if not state and not FeatureStates["AutoQuest"] then
-                        clearPilot()
-                    end
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoQuest", "Auto Quest", size, pos, function(state)
-                    updateNoClipLoop()
-                    if not state and not FeatureStates["FarmLevel"] then
-                        clearPilot()
-                    end
-                end)
-            end
-        )
-
-        c:row2(
-            function(parent, size, pos)
-                return createToggleButton(parent, "FastAttack", "Fast Attack", size, pos, nil)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "BringTargets", "Bring Targets", size, pos, nil)
-            end
-        )
-
-        c:row2(
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoAction", "Auto Action", size, pos, nil)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoBuff", "Auto Buff (Haki)", size, pos, nil)
-            end
-        )
-
-        FeatureStates["AutoSeaTravel"] = true
-        c:row2(
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoSeaTravel", "Auto Sea Travel", size, pos, function(state)
-                    if state then
-                        seaTransferBlocked = false
-                        seaTransferStart = 0
-                    end
-                end)
-            end,
-            function(parent, size, pos)
-                return createActionButton(parent, "Scan Live Coords", size, pos, function()
-                    calibrateLiveCoordinates(true)
-                end)
-            end
-        )
-    end)
-
-    mainTab:addCard("Attack Range & Movement", function(c)
-        c:slider("Attack Range", 20, 150, StudioConfig.AttackRange, false, 5, "", function(val)
-            StudioConfig.AttackRange = val
-        end)
-
-        c:slider("Move Speed", 100, 400, StudioConfig.MoveSpeed, false, 5, "", function(val)
-            StudioConfig.MoveSpeed = val
-        end)
-
-        c:slider("Hover Height", 5, 50, StudioConfig.HoverHeight, false, 1, "", function(val)
-            StudioConfig.HoverHeight = val
-        end)
-    end)
-end
-
--- ------------------------------------------
--- TAB 2: Move (Character Physics)
--- ------------------------------------------
-do
-    local moveTab = createPageBuilder("Move_Page")
-
-    moveTab:addCard("Character Physics", function(c)
-        c:row2(
-            function(parent, size, pos)
-                return createToggleButton(parent, "JumpPower", "Jump Power", size, pos, function()
-                    updatePhysicsLoop()
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "WalkSpeed", "Walk Speed", size, pos, function()
-                    updatePhysicsLoop()
-                end)
-            end
-        )
-
-        c:slider("Jump Power", 50, 300, StudioConfig.JumpPower, false, 1, "", function(val)
-            StudioConfig.JumpPower = val
-        end)
-
-        c:slider("Walk Speed", 16, 200, StudioConfig.WalkSpeed, false, 1, "", function(val)
-            StudioConfig.WalkSpeed = val
-        end)
-    end)
-
-    moveTab:addCard("Aerial & Collision", function(c)
-        c:row3(
-            function(parent, size, pos)
-                return createToggleButton(parent, "AirJump", "Air Jump", size, pos, function(state)
-                    setAirJump(state)
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "NoClip", "NoClip", size, pos, function()
-                    updateNoClipLoop()
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "Flight", "Flight", size, pos, function(state)
-                    setFlight(state)
-                end)
-            end
-        )
-
-        c:slider("Fly Speed", 20, 200, StudioConfig.FlySpeed, false, 1, "", function(val)
-            StudioConfig.FlySpeed = val
-        end)
-    end)
-end
-
--- ------------------------------------------
--- TAB 3: Stats (Attributes)
--- ------------------------------------------
-do
-    local statsTab = createPageBuilder("Stats_Page")
-
-    statsTab:addCard("Attributes", function(c)
-        c:row2(
-            function(parent, size, pos)
-                return createCycleButton(parent, "Stat", { "Melee", "Defense", "Sword", "Gun", "Fruit" }, 1, size, pos, function(choice)
-                    StudioConfig.StatTarget = choice
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoStats", "Auto Stats", size, pos, nil)
-            end
-        )
-    end)
-end
-
--- ------------------------------------------
--- TAB 4: Nav (Waypoints theo Sea hiện tại)
--- ------------------------------------------
-do
-    local navTab = createPageBuilder("Nav_Page")
-    local seaLocations = WaypointsBySea[CurrentSea] or WaypointsBySea[1]
-    local locationNames = {}
-    for name in pairs(seaLocations) do
-        table.insert(locationNames, name)
-    end
-    table.sort(locationNames)
-    StudioConfig.Waypoint = locationNames[1]
-
-    navTab:addCard("Island Navigation (Sea " .. CurrentSea .. ")", function(c)
-        c:rowFull(function(parent, size, pos)
-            return createCycleButton(parent, "Island", locationNames, 1, size, pos, function(choice)
-                StudioConfig.Waypoint = choice
-            end)
-        end)
-
-        c:row2(
-            function(parent, size, pos)
-                return createActionButton(parent, "Tween To Island", size, pos, function()
-                    local targetCF = seaLocations[StudioConfig.Waypoint]
-                    if targetCF then
-                        if _G.Spooky_Log then _G.Spooky_Log("Moving: " .. StudioConfig.Waypoint) end
-                        setPilotTarget(targetCF.Position, true)
-                    end
-                end)
-            end,
-            function(parent, size, pos)
-                return createActionButton(parent, "Stop Tween", size, pos, function()
-                    clearPilot()
-                    if _G.Spooky_Log then _G.Spooky_Log("Tween Stopped") end
-                end)
-            end
-        )
-    end)
-end
-
--- ------------------------------------------
--- TAB 5: Misc (System & Graphics)
--- ------------------------------------------
-do
-    local miscTab = createPageBuilder("Misc_Page")
-
-    FeatureStates["AntiIdle"] = true
-    setAntiIdle(true)
-
-    miscTab:addCard("System & Utilities", function(c)
-        c:row3(
-            function(parent, size, pos)
-                return createToggleButton(parent, "AntiIdle", "Anti Idle", size, pos, function(state)
-                    setAntiIdle(state)
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "EntityMarkers", "ESP Markers", size, pos, function(state)
-                    setEntityMarkers(state)
-                end)
-            end,
-            function(parent, size, pos)
-                return createToggleButton(parent, "AutoCollect", "Auto Fruit", size, pos, function()
-                    updateNoClipLoop()
-                end)
-            end
-        )
-    end)
-
-    miscTab:addCard("Graphics & Session", function(c)
-        c:row2(
-            function(parent, size, pos)
-                return createActionButton(parent, "Optimize Graphics", size, pos, optimizeGraphics)
-            end,
-            function(parent, size, pos)
-                return createActionButton(parent, "Rejoin Session", size, pos, rejoinSession)
-            end
-        )
-    end)
-end
-
--- Trang UI Settings (Tùy chỉnh giao diện gốc của Spooky UI)
-local UIPage = createScrollPage("UI_Page", 380)
-local uiCard = makeCard(UIPage, "UI Customization", 165, 6)
-
-createCycleButton(uiCard, "Theme", { "White", "Purple", "Red", "Cyan", "Green", "Blue", "Yellow", "Orange", "Pink", "Gold" }, 1, UDim2.new(0, 188, 0, 28), UDim2.new(0, 6, 0, 30), function(choice)
-    if _G.ApplyTheme then _G.ApplyTheme(choice) end
-end)
-
-createCycleButton(uiCard, "Anim", { "Pop", "Bounce", "SlideUp", "SlideDown", "ZoomSmooth", "Fade" }, 1, UDim2.new(0, 188, 0, 28), UDim2.new(0, 200, 0, 30), function(choice)
-    if _G.SpookySetUIAnimation then _G.SpookySetUIAnimation(choice, 0.28) end
-end)
-
-createSlider(uiCard, "UI Scale", 0.50, 1.25, currentBaseScale, true, 0.05, "x", function(val)
-    userCustomScale = val
-    currentBaseScale = val
-    if UIScale then UIScale.Scale = val end
-end, UDim2.new(0, 6, 0, 68))
-
-createSlider(uiCard, "Wallpaper Opacity", 0, 1, 0.85, true, 0.05, "", function(val)
-    local wp = getgenv().SpookyUIWallpaper
-    if wp then wp.ImageTransparency = 1 - val end
-end, UDim2.new(0, 6, 0, 114))
-
--- Hoàn tất Loading và hiện UI
 if _G.SpookyFinishStartup then
     _G.SpookyFinishStartup()
 end
