@@ -1,5 +1,5 @@
 -- ============================================================================
--- PROJECT SPOOKY | BLOX FRUITS FULL SUITE (ALL 15 MODULES + BONE & KATA FARM)
+-- PROJECT SPOOKY | BLOX FRUITS FULL SUITE (ALL 15 MODULES + BONE, KATA & LEVEL)
 -- UI Framework: Project Spooky (Cleaned & Modularized for Zero Local-Limit)
 -- ============================================================================
 
@@ -317,6 +317,11 @@ local function performFullScriptShutdown()
         end
     end
     table.clear(ActiveScriptConnections)
+    pcall(function()
+        local char = LocalPlayer.Character
+        local pt = char and char:FindFirstChild("PartTele")
+        if pt then pt:Destroy() end
+    end)
     pcall(clearAllESP)
     cleanOldGuis(TargetParent)
     if PlayerGui and PlayerGui ~= TargetParent then cleanOldGuis(PlayerGui) end
@@ -341,7 +346,7 @@ _G.FeatureCallbacks    = FeatureCallbacks
 -- Cấu hình giá trị số / lựa chọn (Slider & CycleButton)
 local ConfigValues = {
     FarmDistance    = 18,
-    TweenSpeed      = 320,
+    TweenSpeed      = 350,
     SelectedWeapon  = "Melee",
     SelectedBoss    = "Auto",
     SelectedMaterial= "Auto",
@@ -1392,7 +1397,6 @@ function UI.buildCardSection(page, title, yOffset, items)
     local colIdx = 1
     local curY = 28
 
-    -- Tính chiều cao card trước
     local tempCol, tempY = 1, 28
     for _, item in ipairs(items) do
         if item.kind == "slider" then
@@ -1474,21 +1478,22 @@ function UI.buildCardSection(page, title, yOffset, items)
 end
 
 -- ============================================================================
--- 5. BLOX FRUITS ENGINE CORE (REMOTES, TWEEN, COMBAT, FISHING, ESP, DATA)
+-- 5. BLOX FRUITS ENGINE CORE (TỌA ĐỘ CHUẨN, PORTAL TELEPORT & PARTTELE TWEEN)
 -- ============================================================================
 local BF = {
-    FishSoldCount = 0,
-    CurrentTween  = nil,
-    IsTweening    = false,
-    ActiveBodyVel = nil,
+    FishSoldCount   = 0,
+    CurrentTween    = nil,
+    IsTweening      = false,
+    ActivePartTele  = nil,
+    LastEntranceTry = 0,
 }
 _G.BF_Engine = BF
 
 function BF.GetSea()
     local pid = game.PlaceId
     if pid == 2753915549 then return 1
-    elseif pid == 4442272183 then return 2
-    elseif pid == 7449423635 then return 3
+    elseif pid == 4442272183 or pid == 79091703265657 then return 2
+    elseif pid == 7449423635 or pid == 100117331123089 then return 3
     end
     return 1
 end
@@ -1524,18 +1529,71 @@ function BF.GetChar()
     return char, hrp, hum
 end
 
+-- Cổng dịch chuyển nhanh (requestEntrance) trích xuất từ source chuẩn để bay farm xa không bị giật
+function BF.CheckNearestTeleporter(targetPos)
+    local pos = typeof(targetPos) == "CFrame" and targetPos.Position or targetPos
+    local sea = BF.GetSea()
+    local teleporters = {}
+
+    if sea == 3 then
+        teleporters = {
+            ["Floating Turtle"] = Vector3.new(-12462, 375, -7552),
+            ["Hydra Island"]    = Vector3.new(5657.88, 1013.08, -335.50),
+            ["Mansion"]         = Vector3.new(-12462, 375, -7552),
+            ["Castle"]          = Vector3.new(-5036, 315, -3179),
+            ["Temple of Time"]  = Vector3.new(28286, 14897, 103),
+        }
+    elseif sea == 2 then
+        teleporters = {
+            ["Swan Mansion"]  = Vector3.new(-390, 332, 673),
+            ["Swan Room"]     = Vector3.new(2285, 15, 905),
+            ["Cursed Ship"]   = Vector3.new(923, 126, 32852),
+            ["Zombie Island"] = Vector3.new(-6509, 83, -133),
+        }
+    else
+        teleporters = {
+            ["Sky3"]            = Vector3.new(-7894, 5547, -380),
+            ["Underwater City"] = Vector3.new(61165.19, 0.19, 1897.38),
+            ["Pirate Village"]  = Vector3.new(-1242.46, 4.79, 3901.28),
+        }
+    end
+
+    local _, myHrp = BF.GetChar()
+    local myPos = myHrp and myHrp.Position or Vector3.zero
+    local minDist = math.huge
+    local nearest = nil
+    for _, tpPos in pairs(teleporters) do
+        local d = (tpPos - pos).Magnitude
+        if d < minDist then
+            minDist = d
+            nearest = tpPos
+        end
+    end
+
+    if nearest and minDist <= (pos - myPos).Magnitude - 150 then
+        return nearest
+    end
+    return nil
+end
+
 function BF.StopTween()
     if BF.CurrentTween then
         pcall(function() BF.CurrentTween:Cancel() end)
         BF.CurrentTween = nil
     end
     BF.IsTweening = false
-    if BF.ActiveBodyVel and BF.ActiveBodyVel.Parent then
-        pcall(function() BF.ActiveBodyVel:Destroy() end)
-        BF.ActiveBodyVel = nil
+    local char, hrp = BF.GetChar()
+    if char then
+        local pt = char:FindFirstChild("PartTele")
+        if pt then pcall(function() pt:Destroy() end) end
+    end
+    BF.ActivePartTele = nil
+    if hrp then
+        hrp.AssemblyLinearVelocity = Vector3.zero
     end
 end
 
+-- Tween ổn định bằng PartTele CFrame-Sync (giữ nhân vật bám chặt tọa độ, không rơi/giật)
 function BF.TweenTo(targetCF, customSpeed)
     local char, hrp, hum = BF.GetChar()
     if not char or not hrp or not hum or hum.Health <= 0 then return false end
@@ -1543,29 +1601,59 @@ function BF.TweenTo(targetCF, customSpeed)
     if FeatureStates["TeleportBypass"] then
         BF.StopTween()
         hrp.CFrame = targetCF
+        hrp.AssemblyLinearVelocity = Vector3.zero
         return true
     end
 
     local dist = (hrp.Position - targetCF.Position).Magnitude
-    if dist < 12 then
+    if dist < 14 then
         BF.StopTween()
         hrp.CFrame = targetCF
+        hrp.AssemblyLinearVelocity = Vector3.zero
         return true
     end
 
-    if not BF.ActiveBodyVel or not BF.ActiveBodyVel.Parent then
-        local bv = Instance.new("BodyVelocity")
-        bv.Name = "Spooky_FlightStabilizer"
-        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-        bv.Velocity = Vector3.zero
-        bv.Parent = hrp
-        BF.ActiveBodyVel = bv
+    -- Nếu khoảng cách quá xa (> 1800 studs), đi qua cổng requestEntrance gần nhất trước
+    if dist > 1800 and (tick() - BF.LastEntranceTry >= 3.0) then
+        local portal = BF.CheckNearestTeleporter(targetCF)
+        if portal then
+            BF.LastEntranceTry = tick()
+            BF.StopTween()
+            BF.InvokeCommF("requestEntrance", portal)
+            return false
+        end
     end
 
-    local speed = math.clamp(customSpeed or ConfigValues.TweenSpeed or 320, 120, 450)
-    local duration = dist / speed
+    local partTele = char:FindFirstChild("PartTele")
+    if not partTele then
+        partTele = Instance.new("Part")
+        partTele.Name = "PartTele"
+        partTele.Size = Vector3.new(10, 1, 10)
+        partTele.Anchored = true
+        partTele.Transparency = 1
+        partTele.CanCollide = false
+        partTele.CFrame = hrp.CFrame
+        partTele.Parent = char
+        partTele:GetPropertyChangedSignal("CFrame"):Connect(function()
+            if BF.IsTweening and char and char:FindFirstChild("HumanoidRootPart") then
+                char.HumanoidRootPart.CFrame = partTele.CFrame
+                char.HumanoidRootPart.AssemblyLinearVelocity = Vector3.zero
+            end
+        end)
+    else
+        if (partTele.Position - hrp.Position).Magnitude > 35 then
+            partTele.CFrame = hrp.CFrame
+        end
+    end
+    BF.ActivePartTele = partTele
+
+    local speed = math.clamp(customSpeed or ConfigValues.TweenSpeed or 350, 150, 450)
+    local duration = math.max(dist / speed, 0.08)
     BF.IsTweening = true
-    local tween = TweenService:Create(hrp, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCF })
+    if BF.CurrentTween then
+        pcall(function() BF.CurrentTween:Cancel() end)
+    end
+    local tween = TweenService:Create(partTele, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCF })
     BF.CurrentTween = tween
     tween:Play()
     return false
@@ -1683,6 +1771,7 @@ function BF.BringEnemiesAround(anchorPos, filterNameOrList)
             local hum = mob:FindFirstChildOfClass("Humanoid")
             if hrp and hum and hum.Health > 0 and (hrp.Position - anchorPos).Magnitude <= 320 then
                 hrp.CFrame = CFrame.new(anchorPos)
+                hrp.AssemblyLinearVelocity = Vector3.zero
                 hrp.Velocity = Vector3.zero
                 hrp.RotVelocity = Vector3.zero
                 hrp.CanCollide = false
@@ -1710,51 +1799,53 @@ function BF.CheckSafeMode()
     return false
 end
 
--- Bảng dữ liệu Quest theo cấp độ (Sea 1 -> Sea 3)
+-- ============================================================================
+-- 5B. TỌA ĐỘ CHUẨN CHO LEVEL FARM (LẤY TỪ SOURCE ISLANDS_NIGHTSLAYER + QUEST)
+-- ============================================================================
 local QuestDatabase = {
     -- SEA 1
-    { min = 1,    max = 9,    sea = 1, quest = "BanditQuest1",      lvl = 1, mob = "Bandit",              qPos = CFrame.new(1059, 16, 1549),    fPos = CFrame.new(1145, 17, 1634) },
-    { min = 10,   max = 14,   sea = 1, quest = "JungleQuest",       lvl = 1, mob = "Monkey",              qPos = CFrame.new(-1598, 36, 153),    fPos = CFrame.new(-1448, 67, 11) },
-    { min = 15,   max = 29,   sea = 1, quest = "JungleQuest",       lvl = 2, mob = "Gorilla",             qPos = CFrame.new(-1598, 36, 153),    fPos = CFrame.new(-1129, 40, -525) },
-    { min = 30,   max = 39,   sea = 1, quest = "BuggyQuest1",       lvl = 1, mob = "Pirate",              qPos = CFrame.new(-1141, 4, 3831),     fPos = CFrame.new(-1103, 13, 3896) },
-    { min = 40,   max = 59,   sea = 1, quest = "BuggyQuest1",       lvl = 2, mob = "Brute",               qPos = CFrame.new(-1141, 4, 3831),     fPos = CFrame.new(-1140, 14, 4322) },
-    { min = 60,   max = 74,   sea = 1, quest = "DesertQuest",       lvl = 1, mob = "Desert Bandit",       qPos = CFrame.new(894, 6, 4392),       fPos = CFrame.new(924, 6, 4481) },
-    { min = 75,   max = 89,   sea = 1, quest = "DesertQuest",       lvl = 2, mob = "Desert Officer",      qPos = CFrame.new(894, 6, 4392),       fPos = CFrame.new(1608, 8, 4371) },
-    { min = 90,   max = 99,   sea = 1, quest = "SnowQuest",         lvl = 1, mob = "Snow Bandit",         qPos = CFrame.new(1389, 88, -1298),   fPos = CFrame.new(1354, 87, -1393) },
-    { min = 100,  max = 119,  sea = 1, quest = "SnowQuest",         lvl = 2, mob = "Snowman",             qPos = CFrame.new(1389, 88, -1298),   fPos = CFrame.new(1201, 144, -1550) },
-    { min = 120,  max = 149,  sea = 1, quest = "MarineQuest2",      lvl = 1, mob = "Chief Petty Officer", qPos = CFrame.new(-5039, 27, 4324),    fPos = CFrame.new(-4881, 22, 4273) },
-    { min = 150,  max = 174,  sea = 1, quest = "SkyQuest",          lvl = 1, mob = "Sky Bandit",          qPos = CFrame.new(-4839, 717, -2619),  fPos = CFrame.new(-4953, 295, -2899) },
-    { min = 175,  max = 189,  sea = 1, quest = "SkyQuest",          lvl = 2, mob = "Dark Master",         qPos = CFrame.new(-4839, 717, -2619),  fPos = CFrame.new(-5259, 391, -2229) },
-    { min = 190,  max = 209,  sea = 1, quest = "PrisonerQuest",     lvl = 1, mob = "Prisoner",            qPos = CFrame.new(5308, 1, 475),       fPos = CFrame.new(5098, 0, 474) },
-    { min = 210,  max = 249,  sea = 1, quest = "PrisonerQuest",     lvl = 2, mob = "Dangerous Prisoner",  qPos = CFrame.new(5308, 1, 475),       fPos = CFrame.new(5654, 15, 866) },
-    { min = 250,  max = 299,  sea = 1, quest = "ColosseumQuest",    lvl = 1, mob = "Toga Warrior",        qPos = CFrame.new(-1580, 7, -2986),    fPos = CFrame.new(-1820, 51, -2740) },
-    { min = 300,  max = 374,  sea = 1, quest = "MagmaQuest",        lvl = 1, mob = "Military Soldier",    qPos = CFrame.new(-5313, 12, 8515),    fPos = CFrame.new(-5411, 11, 8454) },
-    { min = 375,  max = 449,  sea = 1, quest = "FishmanQuest",      lvl = 1, mob = "Fishman Warrior",     qPos = CFrame.new(61122, 18, 1569),    fPos = CFrame.new(60878, 18, 1543) },
-    { min = 450,  max = 524,  sea = 1, quest = "SkyExp1Quest",      lvl = 1, mob = "God's Guard",         qPos = CFrame.new(-4721, 843, -1949),  fPos = CFrame.new(-4710, 845, -1927) },
-    { min = 525,  max = 624,  sea = 1, quest = "SkyExp2Quest",      lvl = 1, mob = "Royal Squad",         qPos = CFrame.new(-7906, 5634, -1411), fPos = CFrame.new(-7624, 5637, -1460) },
-    { min = 625,  max = 699,  sea = 1, quest = "FountainQuest",     lvl = 1, mob = "Galley Pirate",       qPos = CFrame.new(5259, 37, 4050),     fPos = CFrame.new(5551, 78, 3930) },
+    { min = 1,    max = 9,    sea = 1, quest = "BanditQuest1",       lvl = 1, mob = "Bandit",              islPos = CFrame.new(979.799, 16.516, 1429.047),     qPos = CFrame.new(1059, 16, 1549),    fPos = CFrame.new(1145, 17, 1634) },
+    { min = 10,   max = 14,   sea = 1, quest = "JungleQuest",        lvl = 1, mob = "Monkey",              islPos = CFrame.new(-1612.796, 36.852, 149.128),   qPos = CFrame.new(-1598, 36, 153),    fPos = CFrame.new(-1448, 67, 11) },
+    { min = 15,   max = 29,   sea = 1, quest = "JungleQuest",        lvl = 2, mob = "Gorilla",             islPos = CFrame.new(-1612.796, 36.852, 149.128),   qPos = CFrame.new(-1598, 36, 153),    fPos = CFrame.new(-1129, 40, -525) },
+    { min = 30,   max = 39,   sea = 1, quest = "BuggyQuest1",        lvl = 1, mob = "Pirate",              islPos = CFrame.new(-1181.309, 4.751, 3803.546),   qPos = CFrame.new(-1141, 4, 3831),     fPos = CFrame.new(-1103, 13, 3896) },
+    { min = 40,   max = 59,   sea = 1, quest = "BuggyQuest1",        lvl = 2, mob = "Brute",               islPos = CFrame.new(-1181.309, 4.751, 3803.546),   qPos = CFrame.new(-1141, 4, 3831),     fPos = CFrame.new(-1140, 14, 4322) },
+    { min = 60,   max = 74,   sea = 1, quest = "DesertQuest",        lvl = 1, mob = "Desert Bandit",       islPos = CFrame.new(944.158, 20.92, 4373.3),       qPos = CFrame.new(894, 6, 4392),       fPos = CFrame.new(924, 6, 4481) },
+    { min = 75,   max = 89,   sea = 1, quest = "DesertQuest",        lvl = 2, mob = "Desert Officer",      islPos = CFrame.new(944.158, 20.92, 4373.3),       qPos = CFrame.new(894, 6, 4392),       fPos = CFrame.new(1608, 8, 4371) },
+    { min = 90,   max = 99,   sea = 1, quest = "SnowQuest",          lvl = 1, mob = "Snow Bandit",         islPos = CFrame.new(1347.807, 104.668, -1319.737), qPos = CFrame.new(1389, 88, -1298),   fPos = CFrame.new(1354, 87, -1393) },
+    { min = 100,  max = 119,  sea = 1, quest = "SnowQuest",          lvl = 2, mob = "Snowman",             islPos = CFrame.new(1347.807, 104.668, -1319.737), qPos = CFrame.new(1389, 88, -1298),   fPos = CFrame.new(1201, 144, -1550) },
+    { min = 120,  max = 149,  sea = 1, quest = "MarineQuest2",       lvl = 1, mob = "Chief Petty Officer", islPos = CFrame.new(-4914.821, 50.964, 4281.028),  qPos = CFrame.new(-5039, 27, 4324),    fPos = CFrame.new(-4881, 22, 4273) },
+    { min = 150,  max = 174,  sea = 1, quest = "SkyQuest",           lvl = 1, mob = "Sky Bandit",          islPos = CFrame.new(-483.734, 332.038, 595.327),   qPos = CFrame.new(-4839, 717, -2619),  fPos = CFrame.new(-4953, 295, -2899) },
+    { min = 175,  max = 189,  sea = 1, quest = "SkyQuest",           lvl = 2, mob = "Dark Master",         islPos = CFrame.new(-483.734, 332.038, 595.327),   qPos = CFrame.new(-4839, 717, -2619),  fPos = CFrame.new(-5259, 391, -2229) },
+    { min = 190,  max = 209,  sea = 1, quest = "PrisonerQuest",      lvl = 1, mob = "Prisoner",            islPos = CFrame.new(4875.33, 5.652, 734.85),       qPos = CFrame.new(5308, 1, 475),       fPos = CFrame.new(5098, 0, 474) },
+    { min = 210,  max = 249,  sea = 1, quest = "PrisonerQuest",      lvl = 2, mob = "Dangerous Prisoner",  islPos = CFrame.new(4875.33, 5.652, 734.85),       qPos = CFrame.new(5308, 1, 475),       fPos = CFrame.new(5654, 15, 866) },
+    { min = 250,  max = 299,  sea = 1, quest = "ColosseumQuest",     lvl = 1, mob = "Toga Warrior",        islPos = CFrame.new(-11.311, 29.277, 2771.522),    qPos = CFrame.new(-1580, 7, -2986),    fPos = CFrame.new(-1820, 51, -2740) },
+    { min = 300,  max = 374,  sea = 1, quest = "MagmaQuest",         lvl = 1, mob = "Military Soldier",    islPos = CFrame.new(-5247.716, 12.884, 8504.969),  qPos = CFrame.new(-5313, 12, 8515),    fPos = CFrame.new(-5411, 11, 8454) },
+    { min = 375,  max = 449,  sea = 1, quest = "FishmanQuest",       lvl = 1, mob = "Fishman Warrior",     islPos = CFrame.new(-2850.201, 7.392, 5354.993),   qPos = CFrame.new(61122, 18, 1569),    fPos = CFrame.new(60878, 18, 1543) },
+    { min = 450,  max = 524,  sea = 1, quest = "SkyExp1Quest",       lvl = 1, mob = "God's Guard",         islPos = CFrame.new(-4721, 843, -1949),            qPos = CFrame.new(-4721, 843, -1949),  fPos = CFrame.new(-4710, 845, -1927) },
+    { min = 525,  max = 624,  sea = 1, quest = "SkyExp2Quest",       lvl = 1, mob = "Royal Squad",         islPos = CFrame.new(-7906, 5634, -1411),           qPos = CFrame.new(-7906, 5634, -1411), fPos = CFrame.new(-7624, 5637, -1460) },
+    { min = 625,  max = 699,  sea = 1, quest = "FountainQuest",      lvl = 1, mob = "Galley Pirate",       islPos = CFrame.new(5127.128, 59.501, 4105.446),   qPos = CFrame.new(5259, 37, 4050),     fPos = CFrame.new(5551, 78, 3930) },
     -- SEA 2
-    { min = 700,  max = 774,  sea = 2, quest = "Area1Quest",        lvl = 1, mob = "Raider",              qPos = CFrame.new(-429, 71, 1836),     fPos = CFrame.new(-728, 52, 2345) },
-    { min = 775,  max = 874,  sea = 2, quest = "Area2Quest",        lvl = 1, mob = "Swan Pirate",         qPos = CFrame.new(638, 73, 918),       fPos = CFrame.new(1068, 137, 1322) },
-    { min = 875,  max = 949,  sea = 2, quest = "MarineQuest3",      lvl = 1, mob = "Marine Lieutenant",   qPos = CFrame.new(-2440, 73, -3216),   fPos = CFrame.new(-2821, 75, -3070) },
-    { min = 950,  max = 999,  sea = 2, quest = "ZombieQuest",       lvl = 1, mob = "Zombie",              qPos = CFrame.new(-5497, 47, -795),    fPos = CFrame.new(-5657, 78, -928) },
-    { min = 1000, max = 1099, sea = 2, quest = "SnowMountainQuest", lvl = 1, mob = "Snow Trooper",        qPos = CFrame.new(609, 400, -5372),    fPos = CFrame.new(549, 427, -5563) },
-    { min = 1100, max = 1249, sea = 2, quest = "IceSideQuest",      lvl = 1, mob = "Lab Subordinate",     qPos = CFrame.new(-6064, 15, -4902),   fPos = CFrame.new(-5707, 15, -4513) },
-    { min = 1250, max = 1349, sea = 2, quest = "ShipQuest1",        lvl = 1, mob = "Ship Deckhand",       qPos = CFrame.new(1037, 125, 32911),   fPos = CFrame.new(1212, 150, 33059) },
-    { min = 1350, max = 1424, sea = 2, quest = "FrostQuest",        lvl = 1, mob = "Arctic Warrior",      qPos = CFrame.new(5667, 26, -6486),    fPos = CFrame.new(5966, 62, -6179) },
-    { min = 1425, max = 1499, sea = 2, quest = "ForgottenQuest",    lvl = 1, mob = "Sea Soldier",         qPos = CFrame.new(-3054, 235, -10142), fPos = CFrame.new(-3028, 64, -9775) },
+    { min = 700,  max = 774,  sea = 2, quest = "Area1Quest",         lvl = 1, mob = "Raider",              islPos = CFrame.new(-11.311, 29.277, 2771.522),    qPos = CFrame.new(-429, 71, 1836),     fPos = CFrame.new(-728, 52, 2345) },
+    { min = 775,  max = 874,  sea = 2, quest = "Area2Quest",         lvl = 1, mob = "Swan Pirate",         islPos = CFrame.new(-390, 332, 673),               qPos = CFrame.new(638, 73, 918),       fPos = CFrame.new(1068, 137, 1322) },
+    { min = 875,  max = 949,  sea = 2, quest = "MarineQuest3",       lvl = 1, mob = "Marine Lieutenant",   islPos = CFrame.new(-2448.53, 73.016, -3210.631),  qPos = CFrame.new(-2440, 73, -3216),   fPos = CFrame.new(-2821, 75, -3070) },
+    { min = 950,  max = 999,  sea = 2, quest = "ZombieQuest",        lvl = 1, mob = "Zombie",              islPos = CFrame.new(-6509, 83, -133),              qPos = CFrame.new(-5497, 47, -795),    fPos = CFrame.new(-5657, 78, -928) },
+    { min = 1000, max = 1099, sea = 2, quest = "SnowMountainQuest",  lvl = 1, mob = "Snow Trooper",        islPos = CFrame.new(753.143, 408.236, -5274.615),  qPos = CFrame.new(609, 400, -5372),    fPos = CFrame.new(549, 427, -5563) },
+    { min = 1100, max = 1249, sea = 2, quest = "IceSideQuest",       lvl = 1, mob = "Lab Subordinate",     islPos = CFrame.new(-6127.654, 15.952, -5040.286), qPos = CFrame.new(-6064, 15, -4902),   fPos = CFrame.new(-5707, 15, -4513) },
+    { min = 1250, max = 1349, sea = 2, quest = "ShipQuest1",         lvl = 1, mob = "Ship Deckhand",       islPos = CFrame.new(923, 126, 32852),              qPos = CFrame.new(1037, 125, 32911),   fPos = CFrame.new(1212, 150, 33059) },
+    { min = 1350, max = 1424, sea = 2, quest = "FrostQuest",         lvl = 1, mob = "Arctic Warrior",      islPos = CFrame.new(5464.31, 28.53, -6248.61),     qPos = CFrame.new(5667, 26, -6486),    fPos = CFrame.new(5966, 62, -6179) },
+    { min = 1425, max = 1499, sea = 2, quest = "ForgottenQuest",     lvl = 1, mob = "Sea Soldier",         islPos = CFrame.new(-3054.44, 237.21, -10148.12),  qPos = CFrame.new(-3054, 235, -10142), fPos = CFrame.new(-3028, 64, -9775) },
     -- SEA 3
-    { min = 1500, max = 1574, sea = 3, quest = "PiratePortQuest",   lvl = 1, mob = "Pirate Millionaire",  qPos = CFrame.new(-290, 42, 5581),     fPos = CFrame.new(-245, 47, 5584) },
-    { min = 1575, max = 1699, sea = 3, quest = "AmazonQuest",       lvl = 1, mob = "Female Islander",     qPos = CFrame.new(5832, 51, -1101),    fPos = CFrame.new(5446, 60, -748) },
-    { min = 1700, max = 1774, sea = 3, quest = "MarineTreeIsland",  lvl = 1, mob = "Marine Commodore",    qPos = CFrame.new(2180, 28, -6740),    fPos = CFrame.new(2286, 73, -7159) },
-    { min = 1775, max = 1899, sea = 3, quest = "DeepForestIsland3", lvl = 1, mob = "Fishman Raider",      qPos = CFrame.new(-10581, 330, -8761), fPos = CFrame.new(-10407, 331, -8368) },
-    { min = 1900, max = 1974, sea = 3, quest = "DeepForestIsland",  lvl = 1, mob = "Forest Pirate",       qPos = CFrame.new(-13234, 331, -7625), fPos = CFrame.new(-13274, 332, -7769) },
-    { min = 1975, max = 2074, sea = 3, quest = "HauntedQuest1",     lvl = 1, mob = "Reborn Skeleton",     qPos = CFrame.new(-9479, 141, 5566),   fPos = CFrame.new(-8763, 165, 6159) },
-    { min = 2075, max = 2199, sea = 3, quest = "NutsIslandQuest",   lvl = 1, mob = "Peanut Scout",        qPos = CFrame.new(-2104, 38, -10194),  fPos = CFrame.new(-2143, 47, -10029) },
-    { min = 2200, max = 2299, sea = 3, quest = "IceCreamIslandQuest",lvl = 1, mob = "Ice Cream Chef",     qPos = CFrame.new(-820, 65, -10965),   fPos = CFrame.new(-872, 65, -10919) },
-    { min = 2300, max = 2449, sea = 3, quest = "CakeQuest1",        lvl = 1, mob = "Cookie Crafter",      qPos = CFrame.new(-2021, 37, -12028),  fPos = CFrame.new(-2374, 37, -12125) },
-    { min = 2450, max = 2549, sea = 3, quest = "ChocQuest1",        lvl = 1, mob = "Cocoa Warrior",       qPos = CFrame.new(233, 29, -12201),    fPos = CFrame.new(-21, 80, -12352) },
-    { min = 2550, max = 9999, sea = 3, quest = "TikiQuest1",        lvl = 1, mob = "Isle Outlaw",         qPos = CFrame.new(-16547, 61, -173),   fPos = CFrame.new(-16442, 116, -264) },
+    { min = 1500, max = 1574, sea = 3, quest = "PiratePortQuest",    lvl = 1, mob = "Pirate Millionaire",  islPos = CFrame.new(-226.751, 20.603, 5538.34),    qPos = CFrame.new(-290, 42, 5581),     fPos = CFrame.new(-245, 47, 5584) },
+    { min = 1575, max = 1699, sea = 3, quest = "AmazonQuest",        lvl = 1, mob = "Female Islander",     islPos = CFrame.new(5291.249, 1005.443, 393.762),  qPos = CFrame.new(5832, 51, -1101),    fPos = CFrame.new(5446, 60, -748) },
+    { min = 1700, max = 1774, sea = 3, quest = "MarineTreeIsland",   lvl = 1, mob = "Marine Commodore",    islPos = CFrame.new(2681.274, 1682.809, -7190.985),qPos = CFrame.new(2180, 28, -6740),    fPos = CFrame.new(2286, 73, -7159) },
+    { min = 1775, max = 1899, sea = 3, quest = "DeepForestIsland3",  lvl = 1, mob = "Fishman Raider",      islPos = CFrame.new(-13274.528, 531.821, -7579.223),qPos = CFrame.new(-10581, 330, -8761), fPos = CFrame.new(-10407, 331, -8368) },
+    { min = 1900, max = 1974, sea = 3, quest = "DeepForestIsland",   lvl = 1, mob = "Forest Pirate",       islPos = CFrame.new(-13274.528, 531.821, -7579.223),qPos = CFrame.new(-13234, 331, -7625), fPos = CFrame.new(-13274, 332, -7769) },
+    { min = 1975, max = 2074, sea = 3, quest = "HauntedQuest1",      lvl = 1, mob = "Reborn Skeleton",     islPos = CFrame.new(-9515.372, 164.006, 5786.061), qPos = CFrame.new(-9479, 141, 5566),   fPos = CFrame.new(-8763, 165, 6159) },
+    { min = 2075, max = 2199, sea = 3, quest = "NutsIslandQuest",    lvl = 1, mob = "Peanut Scout",        islPos = CFrame.new(-2062.748, 50.474, -10232.568),qPos = CFrame.new(-2104, 38, -10194),  fPos = CFrame.new(-2143, 47, -10029) },
+    { min = 2200, max = 2299, sea = 3, quest = "IceCreamIslandQuest",lvl = 1, mob = "Ice Cream Chef",      islPos = CFrame.new(-902.568, 79.932, -10988.848), qPos = CFrame.new(-820, 65, -10965),   fPos = CFrame.new(-872, 65, -10919) },
+    { min = 2300, max = 2449, sea = 3, quest = "CakeQuest1",         lvl = 1, mob = "Cookie Crafter",      islPos = CFrame.new(-1884.775, 19.328, -11666.897),qPos = CFrame.new(-2021, 37, -12028),  fPos = CFrame.new(-2374, 37, -12125) },
+    { min = 2450, max = 2549, sea = 3, quest = "ChocQuest1",         lvl = 1, mob = "Cocoa Warrior",       islPos = CFrame.new(87.943, 73.555, -12319.465),   qPos = CFrame.new(233, 29, -12201),    fPos = CFrame.new(-21, 80, -12352) },
+    { min = 2550, max = 9999, sea = 3, quest = "TikiQuest1",         lvl = 1, mob = "Isle Outlaw",         islPos = CFrame.new(-16218.683, 9.086, 445.618),   qPos = CFrame.new(-16547, 61, -173),   fPos = CFrame.new(-16442, 116, -264) },
 }
 
 function BF.GetCurrentQuestData()
@@ -1772,10 +1863,11 @@ function BF.GetCurrentQuestData()
 end
 
 -- ============================================================================
--- 5B. DỮ LIỆU & LOGIC FARM XƯƠNG (HAUNTED CASTLE) + FARM KATAKURI (CAKE LAND)
+-- 5C. TỌA ĐỘ CHUẨN & LOGIC FARM XƯƠNG (HAUNTED CASTLE) + KATAKURI (CAKE ISLAND)
 -- ============================================================================
 BF.BoneData = {
     Mobs = { "Reborn Skeleton", "Living Zombie", "Demonic Soul", "Posessed Mummy" },
+    IslandPos = CFrame.new(-9515.372, 164.006, 5786.061), -- Haunted Castle (từ source)
     CenterPos = CFrame.new(-9503.388671875, 172.139892578125, 6143.0634765625),
     QuestNPC  = CFrame.new(-9479.2168, 141.215088, 5566.09277),
     DeathKing = CFrame.new(-9515.75, 142.13, 5537.58),
@@ -1783,29 +1875,31 @@ BF.BoneData = {
     LockedTarget = nil,
     ClusterAnchor = nil,
     PatrolSpots = {
-        CFrame.new(-8763.0, 165.0, 6159.0),
-        CFrame.new(-10155.0, 165.0, 5955.0),
-        CFrame.new(-9505.0, 195.0, 6145.0),
-        CFrame.new(-9565.0, 165.0, 6585.0),
+        CFrame.new(-9515.372, 164.006, 5786.061), -- Điểm đáp chính Haunted Castle
+        CFrame.new(-8763.0, 165.0, 6159.0),      -- Bãi Reborn Skeleton
+        CFrame.new(-10155.0, 165.0, 5955.0),    -- Bãi Living Zombie
+        CFrame.new(-9505.0, 195.0, 6145.0),      -- Đại sảnh Demonic Soul
+        CFrame.new(-9565.0, 165.0, 6585.0),      -- Sân sau Posessed Mummy
     }
 }
 
 BF.KataData = {
     Mobs = { "Cookie Crafter", "Cake Guard", "Baking Staff", "Head Baker" },
     Bosses = { "Cake Prince", "Dough King" },
+    IslandPos = CFrame.new(-1884.775, 19.328, -11666.897), -- Cake Island (từ source)
     CenterPos = CFrame.new(-2077.0, 70.0, -12165.0),
     QuestNPC1 = CFrame.new(-2021.32007, 37.7982254, -12028.7295),
     QuestNPC2 = CFrame.new(-1927.916, 37.798, -12842.539),
     DripMama  = CFrame.new(-2151.0, 38.0, -12403.0),
-    DimensionPos = CFrame.new(-2151.5, 70.0, -12403.5),
     SpotIndex = 1,
     LockedTarget = nil,
     ClusterAnchor = nil,
     PatrolSpots = {
-        CFrame.new(-2374.0, 65.0, -12125.0),
-        CFrame.new(-1625.0, 65.0, -12295.0),
-        CFrame.new(-2077.0, 70.0, -12165.0),
-        CFrame.new(-1928.0, 65.0, -12843.0),
+        CFrame.new(-1884.775, 45.0, -11666.897), -- Điểm đáp chính Cake Island
+        CFrame.new(-2374.0, 65.0, -12125.0),     -- Bãi Cookie Crafter
+        CFrame.new(-1625.0, 65.0, -12295.0),     -- Bãi Cake Guard
+        CFrame.new(-2077.0, 70.0, -12165.0),     -- Khu trung tâm Drip Mama
+        CFrame.new(-1928.0, 65.0, -12843.0),     -- Bãi Baking Staff & Head Baker
     }
 }
 
@@ -1849,6 +1943,14 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
     local _, hrp = BF.GetChar()
     if not hrp then return end
 
+    -- Nếu đang ở đảo khác (> 2500 studs), bay về tọa độ đảo chuẩn trước
+    if (hrp.Position - farmState.IslandPos.Position).Magnitude > 2500 then
+        farmState.LockedTarget = nil
+        farmState.ClusterAnchor = nil
+        BF.TweenTo(farmState.IslandPos * CFrame.new(0, 35, 0))
+        return
+    end
+
     -- 1. Nhận Quest nếu bật AutoQuest
     if FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
         local questUI = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
@@ -1867,7 +1969,7 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
     local spots = farmState.PatrolSpots
     local curSpot = spots[farmState.SpotIndex] or farmState.CenterPos
 
-    -- 2. Kiểm tra nếu đang khóa mục tiêu hoặc bãi hiện tại vẫn còn quái sống -> BẮT BUỘC GIẾT HẾT MỚI CHUYỂN BÃI
+    -- 2. Khóa mục tiêu & cụm quái tại bãi hiện tại -> BẮT BUỘC GIẾT HẾT MỚI CHUYỂN BÃI
     if not BF.IsMobAlive(farmState.LockedTarget) then
         farmState.LockedTarget = nil
         local checkCenter = farmState.ClusterAnchor or curSpot.Position
@@ -1885,7 +1987,7 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
         end
     end
 
-    -- 3. Nếu đang có quái ở bãi -> Gom chặt về ClusterAnchor và đánh cho đến khi chết sạch
+    -- 3. Gom chặt về ClusterAnchor và đánh cho đến khi chết sạch
     if BF.IsMobAlive(farmState.LockedTarget) then
         local targetMob = farmState.LockedTarget
         local anchor = farmState.ClusterAnchor or targetMob.HumanoidRootPart.Position
@@ -1898,7 +2000,7 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
         return
     end
 
-    -- 4. Bãi hiện tại không còn quái sống -> Di chuyển sang bãi tiếp theo ngay lập tức nếu ở đây chưa spawn
+    -- 4. Bãi hiện tại không còn quái sống -> Sang bãi tiếp theo ngay lập tức
     local hDist = BF.HorizDist(hrp.Position, curSpot.Position)
     if hDist <= 38 then
         local aliveHere = BF.GetAliveMobsInList(farmState.Mobs, curSpot.Position, 260)
@@ -1915,7 +2017,6 @@ function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
             BF.TweenTo(nextSpot)
         end
     else
-        -- Nếu trên đường bay ngang qua bãi khác mà thấy quái đang sống ngay gần (< 130 studs), dừng đánh luôn
         local nearbyWhileMoving = BF.GetAliveMobsInList(farmState.Mobs, hrp.Position, 130)
         if #nearbyWhileMoving > 0 then
             farmState.LockedTarget = nearbyWhileMoving[1]
@@ -1967,7 +2068,7 @@ function BF.RunKatakuriFarm()
         return
     end
 
-    -- Ưu tiên 2: Đánh sạch từng bãi quái Cake Land, bãi nào chưa spawn thì sang bãi khác
+    -- Ưu tiên 2: Đánh sạch từng bãi quái Cake Island, bãi nào chưa spawn thì sang bãi khác
     BF.RunSpotClearFarm(BF.KataData, "CakeQuest2", 1, BF.KataData.QuestNPC2, "KATA")
 end
 
@@ -2028,7 +2129,6 @@ end
 
 function BF.SellAllFishNow()
     local soldAny = false
-    -- Phương thức 1: Gọi các Remote bán cá chuẩn của Blox Fruits
     local remotePayloads = {
         { "Fishing", "SellAll" },
         { "Fishing", "SellFish" },
@@ -2044,7 +2144,6 @@ function BF.SellAllFishNow()
         end
     end
 
-    -- Phương thức 2: Quét các Tool cá trong Backpack / Character để bán từng con hoặc qua NPC
     local bp = LocalPlayer:FindFirstChild("Backpack")
     local char = LocalPlayer.Character
     local fishTools = {}
@@ -2501,7 +2600,6 @@ end
 -- 8. VÒNG LẶP THỰC THI THỜI GIAN THỰC (HEARTBEAT, STEPPED & SCHEDULER)
 -- ============================================================================
 do
-    -- Nạp lại Config đã lưu nếu có
     pcall(function()
         if isfile and readfile and isfile("Spooky_BF_Config.json") then
             local saved = HttpService:JSONDecode(readfile("Spooky_BF_Config.json"))
@@ -2516,7 +2614,6 @@ do
         end
     end)
 
-    -- Anti-AFK
     registerConnection(LocalPlayer.Idled:Connect(function()
         if FeatureStates["AntiAFK"] then
             pcall(function()
@@ -2526,7 +2623,6 @@ do
         end
     end))
 
-    -- Auto Rejoin
     registerConnection(GuiService.ErrorMessageChanged:Connect(function()
         if FeatureStates["AutoRejoin"] then
             task.wait(2)
@@ -2534,7 +2630,6 @@ do
         end
     end))
 
-    -- Infinite Jump
     registerConnection(UserInputService.JumpRequest:Connect(function()
         if FeatureStates["InfiniteJump"] then
             local _, _, hum = BF.GetChar()
@@ -2542,7 +2637,6 @@ do
         end
     end))
 
-    -- Water Walk Platform
     local waterPad = Instance.new("Part")
     waterPad.Name = "Spooky_WaterPad"
     waterPad.Size = Vector3.new(18, 1, 18)
@@ -2572,7 +2666,6 @@ do
             end
         end
 
-        -- Giữ chặt quái Bone/Kata tại đúng tâm gom để không bị văng ra khi đánh
         if FeatureStates["BringMobs"] then
             if FeatureStates["AutoFarmBone"] and BF.BoneData.ClusterAnchor and BF.IsMobAlive(BF.BoneData.LockedTarget) then
                 BF.BringEnemiesAround(BF.BoneData.ClusterAnchor, BF.BoneData.Mobs)
@@ -2609,7 +2702,6 @@ do
         end
     end))
 
-    -- RenderStepped Loop: Stretch Screen & Camera Lock / Aimbot
     registerConnection(RunService.RenderStepped:Connect(function()
         if not isCurrentSession() then return end
         local cam = Workspace.CurrentCamera
@@ -2646,13 +2738,12 @@ do
         end
     end))
 
-    -- Vòng lặp chính cho Auto Farm, Bone, Kata, Fishing & Auto Sell Fish, Raid, Sea Events, Shop & Stats
+    -- Vòng lặp chính cho Auto Farm Level, Bone, Kata, Fishing & Auto Sell Fish, Raid, Shop
     task.spawn(function()
         local lastFishSell = 0
         while isCurrentSession() do
             task.wait(0.15)
             pcall(function()
-                -- Cập nhật chỉ số trang Home
                 local data = LocalPlayer:FindFirstChild("Data")
                 if data and UI.StatLevelLbl and UI.StatBeliLbl then
                     local lv = data:FindFirstChild("Level") and data.Level.Value or 0
@@ -2666,12 +2757,10 @@ do
 
                 if BF.CheckSafeMode() then return end
 
-                -- Đổi / Random Xương tại Death King
                 if FeatureStates["AutoTradeBone"] then
                     BF.InvokeCommF("Bones", "Buy", 1, 1)
                 end
 
-                -- Tự động gọi Cake Prince khi bật độc lập
                 if FeatureStates["AutoSpawnCakePrince"] and not FeatureStates["AutoFarmKatakuri"] then
                     BF.InvokeCommF("CakePrinceSpawner", true)
                     BF.InvokeCommF("CakePrinceSpawner")
@@ -2744,11 +2833,13 @@ do
                 -- [1] AUTO FARM LEVEL / BONE / KATA / QUEST / NEAREST / BOSS
                 if FeatureStates["AutoFarmLevel"] then
                     local q = BF.GetCurrentQuestData()
+                    local _, hrp = BF.GetChar()
                     local questUI = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
                     local hasQuest = questUI and questUI.Visible
 
-                    if FeatureStates["AutoQuest"] and not hasQuest and not FeatureStates["AutoQuestBypass"] then
-                        local _, hrp = BF.GetChar()
+                    if hrp and q.islPos and (hrp.Position - q.fPos.Position).Magnitude > 2500 and (hrp.Position - q.islPos.Position).Magnitude > 800 then
+                        BF.TweenTo(q.islPos * CFrame.new(0, 35, 0))
+                    elseif FeatureStates["AutoQuest"] and not hasQuest and not FeatureStates["AutoQuestBypass"] then
                         if hrp and (hrp.Position - q.qPos.Position).Magnitude > 15 then
                             BF.TweenTo(q.qPos)
                         else
