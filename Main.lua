@@ -1656,7 +1656,7 @@ end
 function BF.BringEnemiesAround(anchorPos, filterNameOrList)
     if not FeatureStates["BringMobs"] then return {} end
     local enemies = Workspace:FindFirstChild("Enemies")
-    if not enemies then return {}
+    if not enemies then return {} end
     pcall(function()
         if sethiddenproperty then
             sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
