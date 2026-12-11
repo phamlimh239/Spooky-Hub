@@ -1610,7 +1610,7 @@ local StudioConfig = {
 }
 
 -- ==========================================
--- HỆ THỐNG AUTO FARM LEVEL MỚI (VIẾT LẠI TỪ ĐẦU - HEARTBEAT PILOT + FSM)
+-- HỆ THỐNG AUTO FARM LEVEL V4 (CHỐNG ĐẨY BAY LẠC - TÁCH BẠCH ĐƯỜNG BAY & VỊ TRÍ ĐÁNH)
 -- ==========================================
 local CurrentSea = 1
 if game.PlaceId == 4442272183 then
@@ -1636,18 +1636,23 @@ task.spawn(function()
 end)
 
 -- ------------------------------------------
--- 1. BỘ LÁI DI CHUYỂN ĐƠN LUỒNG (HEARTBEAT PILOT)
+-- 1. BỘ ĐIỀU KHIỂN DI CHUYỂN TWEEN PHẲNG (CHỐNG ĐẨY BAY LẠC)
 -- ------------------------------------------
-local Pilot = {
-    Target = nil,      -- Vector3 đích đến hiện tại (nil = đứng tự do)
-    SafeCruise = true, -- Tự nâng độ cao an toàn khi bay ngang đường dài
-}
+local activeFarmTween = nil
+local currentTweenGoal = nil
 local isFlightJumpHeld = false
 
 local function clearPilot()
-    Pilot.Target = nil
+    if activeFarmTween then
+        pcall(function() activeFarmTween:Cancel() end)
+        activeFarmTween = nil
+    end
+    currentTweenDest = nil
+    currentTweenGoal = nil
+
     local char = LocalPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
     if hrp then
         pcall(function()
             hrp.AssemblyLinearVelocity = Vector3.zero
@@ -1655,198 +1660,200 @@ local function clearPilot()
         end)
         local bv = hrp:FindFirstChild("SpookyPilotBV")
         if bv then bv:Destroy() end
-        local bg = hrp:FindFirstChild("SpookyPilotBG")
-        if bg then bg:Destroy() end
+    end
+    if hum and not FeatureStates["Flight"] then
+        hum.PlatformStand = false
     end
 end
 
-local function setPilotTarget(pos, safeCruise)
-    if typeof(pos) == "CFrame" then
-        pos = pos.Position
-    end
-    Pilot.Target = pos
-    Pilot.SafeCruise = (safeCruise ~= false)
-end
-
--- Vòng lặp vật lý 60 FPS: giữ nhân vật thẳng đứng, chống rơi, chống va chạm và tịnh tiến mượt từng frame
-bindConnection("SpookyPilotHeartbeat", RunService.Heartbeat:Connect(function(dt)
-    if not isCurrentSession() then return end
-
-    local target = Pilot.Target
-    if not target then return end
-
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not (char and hrp and hum and hum.Health > 0) then
-        return
-    end
-
-    -- Giữ vận tốc vật lý bằng 0 và khóa góc xoay thẳng đứng (không bao giờ lộn vòng hay trôi)
+local function ensureStabilizer(hrp)
+    if not hrp then return end
     pcall(function()
         hrp.AssemblyLinearVelocity = Vector3.zero
         hrp.AssemblyAngularVelocity = Vector3.zero
     end)
-
     local bv = hrp:FindFirstChild("SpookyPilotBV")
     if not bv then
         bv = Instance.new("BodyVelocity")
         bv.Name = "SpookyPilotBV"
-        bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-        bv.P = 1e5
+        bv.MaxForce = Vector3.new(100000, 100000, 100000)
         bv.Velocity = Vector3.zero
         bv.Parent = hrp
+    else
+        bv.Velocity = Vector3.zero
     end
+end
 
-    local bg = hrp:FindFirstChild("SpookyPilotBG")
-    if not bg then
-        bg = Instance.new("BodyGyro")
-        bg.Name = "SpookyPilotBG"
-        bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-        bg.P = 9e4
-        bg.CFrame = CFrame.identity
-        bg.Parent = hrp
+-- Bay 3 pha chuẩn: (1) Nâng thẳng lên độ cao hành trình -> (2) Bay ngang theo mặt phẳng XZ -> (3) Hạ thẳng xuống mục tiêu
+local function setPilotTarget(pos, usePhasedFlight)
+    if typeof(pos) == "CFrame" then
+        pos = pos.Position
     end
+    if not pos then return end
+
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    ensureStabilizer(hrp)
 
     local cur = hrp.Position
-    local speed = math.clamp(StudioConfig.MoveSpeed or 280, 60, 420)
-    local step = speed * math.clamp(dt, 1 / 240, 0.1)
+    local dist = (cur - pos).Magnitude
 
-    local xzDist = Vector3.new(target.X - cur.X, 0, target.Z - cur.Z).Magnitude
-    local nextPos = cur
-
-    -- Nếu bay đường dài trên mặt đất (> 90 studs) và đang ở thấp hơn độ cao hành trình -> nâng độ cao mượt trước
-    if Pilot.SafeCruise and xzDist > 90 and target.Y > -500 then
-        local cruiseY = math.max(target.Y + 25, 105)
-        if cur.Y < cruiseY - 4 then
-            local climb = math.min(step, cruiseY - cur.Y)
-            nextPos = Vector3.new(cur.X, cur.Y + climb, cur.Z)
-            hrp.CFrame = CFrame.new(nextPos)
-            return
+    if dist <= 18 then
+        if activeFarmTween then
+            pcall(function() activeFarmTween:Cancel() end)
+            activeFarmTween = nil
         end
-        local cruiseTarget = Vector3.new(target.X, math.max(cur.Y, cruiseY), target.Z)
-        local delta = cruiseTarget - cur
-        if delta.Magnitude <= step then
-            nextPos = cruiseTarget
-        else
-            nextPos = cur + delta.Unit * step
-        end
-        hrp.CFrame = CFrame.new(nextPos)
+        currentTweenGoal = nil
+        hrp.CFrame = CFrame.new(pos)
         return
     end
 
-    -- Bay thẳng tới điểm đích cuối cùng (NPC hoặc trên đầu quái)
-    local delta = target - cur
-    local dist = delta.Magnitude
-    if dist <= math.max(step, 3.5) then
-        hrp.CFrame = CFrame.new(target)
-    else
-        nextPos = cur + delta.Unit * step
-        hrp.CFrame = CFrame.new(nextPos)
+    local waypoint = pos
+    if usePhasedFlight ~= false and pos.Y > -500 then
+        local cruiseY = math.max(pos.Y + 35, 120)
+        local xzDelta = Vector3.new(pos.X - cur.X, 0, pos.Z - cur.Z)
+        local xzDist = xzDelta.Magnitude
+
+        if xzDist > 45 then
+            -- Pha 1: Đang bay ngang -> giữ ở độ cao hành trình cruiseY để không va núi/đảo
+            if math.abs(cur.Y - cruiseY) > 14 then
+                waypoint = Vector3.new(cur.X, cruiseY, cur.Z)
+            else
+                waypoint = Vector3.new(pos.X, cruiseY, pos.Z)
+            end
+        else
+            -- Pha 3: Đã nằm ngay phía trên đầu mục tiêu (trong vòng 45 studs theo mặt phẳng XZ) -> hạ thẳng xuống vị trí đánh
+            waypoint = pos
+        end
     end
-end))
+
+    if activeFarmTween and activeFarmTween.PlaybackState == Enum.PlaybackState.Playing and currentTweenGoal then
+        if (currentTweenGoal - waypoint).Magnitude <= 14 then
+            return
+        end
+    end
+
+    if activeFarmTween then
+        pcall(function() activeFarmTween:Cancel() end)
+        activeFarmTween = nil
+    end
+
+    currentTweenGoal = waypoint
+    local segDist = math.max(1, (cur - waypoint).Magnitude)
+    local speed = math.clamp(StudioConfig.MoveSpeed or 260, 80, 360)
+    local duration = math.max(0.08, segDist / speed)
+
+    activeFarmTween = TweenService:Create(
+        hrp,
+        TweenInfo.new(duration, Enum.EasingStyle.Linear),
+        { CFrame = CFrame.new(waypoint) }
+    )
+    activeFarmTween:Play()
+end
 
 -- ------------------------------------------
--- 2. BẢNG NHIỆM VỤ CHUẨN TỪNG SEA (LV 1 - 2800)
+-- 2. DỮ LIỆU NHIỆM VỤ + TỰ ĐỘNG ĐO TỌA ĐỘ THẬT TRONG GAME
 -- ------------------------------------------
 local QuestTable = {
     [1] = {
-        { min = 1,   max = 9,   mob = "Bandit",              qName = "BanditQuest1",     qLv = 1, npcPos = Vector3.new(1059.37, 16.45, 1549.02),    mobPos = Vector3.new(1145.00, 17.00, 1634.00) },
-        { min = 10,  max = 14,  mob = "Monkey",              qName = "JungleQuest",      qLv = 1, npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1448.14, 67.85, 11.46) },
-        { min = 15,  max = 29,  mob = "Gorilla",             qName = "JungleQuest",      qLv = 2, npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1129.88, 40.46, -525.42) },
-        { min = 30,  max = 39,  mob = "Pirate",              qName = "BuggyQuest1",      qLv = 1, npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1103.51, 13.75, 3896.09) },
-        { min = 40,  max = 59,  mob = "Brute",               qName = "BuggyQuest1",      qLv = 2, npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1140.08, 14.81, 4322.92) },
-        { min = 60,  max = 74,  mob = "Desert Bandit",       qName = "DesertQuest",      qLv = 1, npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(924.80, 6.45, 4481.59) },
-        { min = 75,  max = 89,  mob = "Desert Officer",      qName = "DesertQuest",      qLv = 2, npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(1608.28, 8.61, 4371.01) },
-        { min = 90,  max = 99,  mob = "Snow Bandit",         qName = "SnowQuest",        qLv = 1, npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1354.35, 87.27, -1393.95) },
-        { min = 100, max = 119, mob = "Snowman",             qName = "SnowQuest",        qLv = 2, npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1201.64, 144.58, -1550.07) },
-        { min = 120, max = 149, mob = "Chief Petty Officer", qName = "MarineQuest2",     qLv = 1, npcPos = Vector3.new(-5039.59, 28.65, 4324.68),   mobPos = Vector3.new(-4881.23, 22.65, 4273.75) },
-        { min = 150, max = 174, mob = "Sky Bandit",          qName = "SkyQuest",         qLv = 1, npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-4953.21, 295.74, -2899.23) },
-        { min = 175, max = 189, mob = "Dark Master",         qName = "SkyQuest",         qLv = 2, npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-5259.84, 391.40, -2229.04) },
-        { min = 190, max = 209, mob = "Prisoner",            qName = "PrisonerQuest",    qLv = 1, npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5098.97, -0.32, 474.24) },
-        { min = 210, max = 249, mob = "Dangerous Prisoner",  qName = "PrisonerQuest",    qLv = 2, npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5654.56, 15.63, 866.30) },
-        { min = 250, max = 274, mob = "Toga Warrior",        qName = "ColosseumQuest",   qLv = 1, npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1820.21, 51.68, -2740.67) },
-        { min = 275, max = 299, mob = "Gladiator",           qName = "ColosseumQuest",   qLv = 2, npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1292.84, 56.38, -3339.03) },
-        { min = 300, max = 324, mob = "Military Soldier",    qName = "MagmaQuest",       qLv = 1, npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5411.16, 11.08, 8454.29) },
-        { min = 325, max = 374, mob = "Military Spy",        qName = "MagmaQuest",       qLv = 2, npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5802.87, 86.26, 8828.86) },
-        { min = 375, max = 399, mob = "Fishman Warrior",     qName = "FishmanQuest",     qLv = 1, npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(60878.30, 18.48, 1543.76) },
-        { min = 400, max = 449, mob = "Fishman Commando",    qName = "FishmanQuest",     qLv = 2, npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(61922.63, 18.48, 1493.93) },
-        { min = 450, max = 474, mob = "God's Guard",         qName = "SkyExp1Quest",     qLv = 1, npcPos = Vector3.new(-4721.89, 845.30, -1953.85), mobPos = Vector3.new(-4710.04, 845.28, -1927.31) },
-        { min = 475, max = 524, mob = "Shanda",              qName = "SkyExp1Quest",     qLv = 2, npcPos = Vector3.new(-7859.10, 5544.19, -381.48), mobPos = Vector3.new(-7678.49, 5566.40, -497.22) },
-        { min = 525, max = 549, mob = "Royal Squad",         qName = "SkyExp2Quest",     qLv = 1, npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7624.25, 5658.13, -1467.35) },
-        { min = 550, max = 624, mob = "Royal Soldier",       qName = "SkyExp2Quest",     qLv = 2, npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7836.75, 5645.66, -1790.62) },
-        { min = 625, max = 649, mob = "Galley Pirate",       qName = "FountainQuest",    qLv = 1, npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5551.02, 78.90, 3930.41) },
-        { min = 650, max = 9999,mob = "Galley Captain",      qName = "FountainQuest",    qLv = 2, npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5441.95, 78.90, 4950.09) },
+        { min = 1,   max = 9,   mob = "Bandit",              qName = "BanditQuest1",     qLv = 1, npcName = "Bandit Quest Giver",     npcPos = Vector3.new(1059.37, 16.45, 1549.02),    mobPos = Vector3.new(1145.00, 17.00, 1634.00) },
+        { min = 10,  max = 14,  mob = "Monkey",              qName = "JungleQuest",      qLv = 1, npcName = "Adventurer",             npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1448.14, 67.85, 11.46) },
+        { min = 15,  max = 29,  mob = "Gorilla",             qName = "JungleQuest",      qLv = 2, npcName = "Adventurer",             npcPos = Vector3.new(-1598.09, 36.85, 153.39),    mobPos = Vector3.new(-1129.88, 40.46, -525.42) },
+        { min = 30,  max = 39,  mob = "Pirate",              qName = "BuggyQuest1",      qLv = 1, npcName = "Pirate Adventurer",      npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1103.51, 13.75, 3896.09) },
+        { min = 40,  max = 59,  mob = "Brute",               qName = "BuggyQuest1",      qLv = 2, npcName = "Pirate Adventurer",      npcPos = Vector3.new(-1141.07, 4.75, 3831.55),    mobPos = Vector3.new(-1140.08, 14.81, 4322.92) },
+        { min = 60,  max = 74,  mob = "Desert Bandit",       qName = "DesertQuest",      qLv = 1, npcName = "Desert Adventurer",      npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(924.80, 6.45, 4481.59) },
+        { min = 75,  max = 89,  mob = "Desert Officer",      qName = "DesertQuest",      qLv = 2, npcName = "Desert Adventurer",      npcPos = Vector3.new(894.49, 6.44, 4392.43),      mobPos = Vector3.new(1608.28, 8.61, 4371.01) },
+        { min = 90,  max = 99,  mob = "Snow Bandit",         qName = "SnowQuest",        qLv = 1, npcName = "Villager",               npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1354.35, 87.27, -1393.95) },
+        { min = 100, max = 119, mob = "Snowman",             qName = "SnowQuest",        qLv = 2, npcName = "Villager",               npcPos = Vector3.new(1389.74, 87.27, -1298.91),   mobPos = Vector3.new(1201.64, 144.58, -1550.07) },
+        { min = 120, max = 149, mob = "Chief Petty Officer", qName = "MarineQuest2",     qLv = 1, npcName = "Marine",                 npcPos = Vector3.new(-5039.59, 28.65, 4324.68),   mobPos = Vector3.new(-4881.23, 22.65, 4273.75) },
+        { min = 150, max = 174, mob = "Sky Bandit",          qName = "SkyQuest",         qLv = 1, npcName = "Sky Adventurer",         npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-4953.21, 295.74, -2899.23) },
+        { min = 175, max = 189, mob = "Dark Master",         qName = "SkyQuest",         qLv = 2, npcName = "Sky Adventurer",         npcPos = Vector3.new(-4839.53, 717.67, -2619.44), mobPos = Vector3.new(-5259.84, 391.40, -2229.04) },
+        { min = 190, max = 209, mob = "Prisoner",            qName = "PrisonerQuest",    qLv = 1, npcName = "Jail Keeper",            npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5098.97, -0.32, 474.24) },
+        { min = 210, max = 249, mob = "Dangerous Prisoner",  qName = "PrisonerQuest",    qLv = 2, npcName = "Jail Keeper",            npcPos = Vector3.new(5308.93, 1.66, 475.12),      mobPos = Vector3.new(5654.56, 15.63, 866.30) },
+        { min = 250, max = 274, mob = "Toga Warrior",        qName = "ColosseumQuest",   qLv = 1, npcName = "Colosseum Quest Giver",  npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1820.21, 51.68, -2740.67) },
+        { min = 275, max = 299, mob = "Gladiator",           qName = "ColosseumQuest",   qLv = 2, npcName = "Colosseum Quest Giver",  npcPos = Vector3.new(-1580.05, 7.39, -2986.48),   mobPos = Vector3.new(-1292.84, 56.38, -3339.03) },
+        { min = 300, max = 324, mob = "Military Soldier",    qName = "MagmaQuest",       qLv = 1, npcName = "The Mayor",              npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5411.16, 11.08, 8454.29) },
+        { min = 325, max = 374, mob = "Military Spy",        qName = "MagmaQuest",       qLv = 2, npcName = "The Mayor",              npcPos = Vector3.new(-5313.37, 12.26, 8515.29),   mobPos = Vector3.new(-5802.87, 86.26, 8828.86) },
+        { min = 375, max = 399, mob = "Fishman Warrior",     qName = "FishmanQuest",     qLv = 1, npcName = "King Neptune",           npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(60878.30, 18.48, 1543.76) },
+        { min = 400, max = 449, mob = "Fishman Commando",    qName = "FishmanQuest",     qLv = 2, npcName = "King Neptune",           npcPos = Vector3.new(61122.65, 18.50, 1569.40),   mobPos = Vector3.new(61922.63, 18.48, 1493.93) },
+        { min = 450, max = 474, mob = "God's Guard",         qName = "SkyExp1Quest",     qLv = 1, npcName = "Mole",                   npcPos = Vector3.new(-4721.89, 845.30, -1953.85), mobPos = Vector3.new(-4710.04, 845.28, -1927.31) },
+        { min = 475, max = 524, mob = "Shanda",              qName = "SkyExp1Quest",     qLv = 2, npcName = "Mole",                   npcPos = Vector3.new(-7859.10, 5544.19, -381.48), mobPos = Vector3.new(-7678.49, 5566.40, -497.22) },
+        { min = 525, max = 549, mob = "Royal Squad",         qName = "SkyExp2Quest",     qLv = 1, npcName = "Sky Quest Giver 2",      npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7624.25, 5658.13, -1467.35) },
+        { min = 550, max = 624, mob = "Royal Soldier",       qName = "SkyExp2Quest",     qLv = 2, npcName = "Sky Quest Giver 2",      npcPos = Vector3.new(-7906.82, 5635.99, -1411.99),mobPos = Vector3.new(-7836.75, 5645.66, -1790.62) },
+        { min = 625, max = 649, mob = "Galley Pirate",       qName = "FountainQuest",    qLv = 1, npcName = "Freezeburg Quest Giver", npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5551.02, 78.90, 3930.41) },
+        { min = 650, max = 9999,mob = "Galley Captain",      qName = "FountainQuest",    qLv = 2, npcName = "Freezeburg Quest Giver", npcPos = Vector3.new(5259.82, 38.50, 4050.03),    mobPos = Vector3.new(5441.95, 78.90, 4950.09) },
     },
     [2] = {
-        { min = 700,  max = 724,  mob = "Raider",            qName = "Area1Quest",        qLv = 1, npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-728.33, 52.78, 2345.77) },
-        { min = 725,  max = 774,  mob = "Mercenary",         qName = "Area1Quest",        qLv = 2, npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-1004.32, 80.16, 1424.62) },
-        { min = 775,  max = 799,  mob = "Swan Pirate",       qName = "Area2Quest",        qLv = 1, npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(1068.66, 137.61, 1322.11) },
-        { min = 800,  max = 874,  mob = "Factory Staff",     qName = "Area2Quest",        qLv = 2, npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(73.08, 81.86, -27.47) },
-        { min = 875,  max = 899,  mob = "Marine Lieutenant", qName = "MarineQuest3",      qLv = 1, npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-2821.37, 75.90, -3070.09) },
-        { min = 900,  max = 949,  mob = "Marine Captain",    qName = "MarineQuest3",      qLv = 2, npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-1861.23, 80.18, -3254.70) },
-        { min = 950,  max = 974,  mob = "Zombie",            qName = "ZombieQuest",       qLv = 1, npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-5657.78, 78.97, -928.69) },
-        { min = 975,  max = 999,  mob = "Vampire",           qName = "ZombieQuest",       qLv = 2, npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-6037.67, 32.18, -1340.66) },
-        { min = 1000, max = 1049, mob = "Snow Trooper",      qName = "SnowMountainQuest", qLv = 1, npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(549.15, 427.39, -5563.70) },
-        { min = 1050, max = 1099, mob = "Winter Warrior",    qName = "SnowMountainQuest", qLv = 2, npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(1142.75, 475.64, -5199.42) },
-        { min = 1100, max = 1124, mob = "Lab Subordinate",   qName = "IceSideQuest",      qLv = 1, npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-5707.47, 15.95, -4513.39) },
-        { min = 1125, max = 1174, mob = "Horned Warrior",    qName = "IceSideQuest",      qLv = 2, npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-6341.37, 15.95, -5723.16) },
-        { min = 1175, max = 1199, mob = "Magma Ninja",       qName = "FireSideQuest",     qLv = 1, npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5449.67, 76.66, -5808.20) },
-        { min = 1200, max = 1249, mob = "Lava Pirate",       qName = "FireSideQuest",     qLv = 2, npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5213.33, 49.74, -4701.45) },
-        { min = 1250, max = 1274, mob = "Ship Deckhand",     qName = "ShipQuest1",        qLv = 1, npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(1212.01, 150.79, 33059.25) },
-        { min = 1275, max = 1299, mob = "Ship Engineer",     qName = "ShipQuest1",        qLv = 2, npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(919.48, 43.54, 32779.97) },
-        { min = 1300, max = 1324, mob = "Ship Steward",      qName = "ShipQuest2",        qLv = 1, npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(919.44, 129.56, 33436.04) },
-        { min = 1325, max = 1349, mob = "Ship Officer",      qName = "ShipQuest2",        qLv = 2, npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(1036.02, 181.44, 33315.73) },
-        { min = 1350, max = 1374, mob = "Arctic Warrior",    qName = "FrostQuest",        qLv = 1, npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5966.25, 77.47, -6248.40) },
-        { min = 1375, max = 1424, mob = "Snow Lurker",       qName = "FrostQuest",        qLv = 2, npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5407.07, 69.19, -6880.88) },
-        { min = 1425, max = 1449, mob = "Sea Soldier",       qName = "ForgottenQuest",    qLv = 1, npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3028.22, 64.67, -9775.43) },
-        { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3262.00, 298.69, -10552.52) },
+        { min = 700,  max = 724,  mob = "Raider",            qName = "Area1Quest",        qLv = 1, npcName = "Area 1 Quest Giver",     npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-728.33, 52.78, 2345.77) },
+        { min = 725,  max = 774,  mob = "Mercenary",         qName = "Area1Quest",        qLv = 2, npcName = "Area 1 Quest Giver",     npcPos = Vector3.new(-429.54, 73.00, 1836.00),    mobPos = Vector3.new(-1004.32, 80.16, 1424.62) },
+        { min = 775,  max = 799,  mob = "Swan Pirate",       qName = "Area2Quest",        qLv = 1, npcName = "Area 2 Quest Giver",     npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(1068.66, 137.61, 1322.11) },
+        { min = 800,  max = 874,  mob = "Factory Staff",     qName = "Area2Quest",        qLv = 2, npcName = "Area 2 Quest Giver",     npcPos = Vector3.new(638.44, 73.14, 918.00),      mobPos = Vector3.new(73.08, 81.86, -27.47) },
+        { min = 875,  max = 899,  mob = "Marine Lieutenant", qName = "MarineQuest3",      qLv = 1, npcName = "Marine Quest Giver",     npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-2821.37, 75.90, -3070.09) },
+        { min = 900,  max = 949,  mob = "Marine Captain",    qName = "MarineQuest3",      qLv = 2, npcName = "Marine Quest Giver",     npcPos = Vector3.new(-2440.80, 73.04, -3216.00),  mobPos = Vector3.new(-1861.23, 80.18, -3254.70) },
+        { min = 950,  max = 974,  mob = "Zombie",            qName = "ZombieQuest",       qLv = 1, npcName = "Graveyard Quest Giver",  npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-5657.78, 78.97, -928.69) },
+        { min = 975,  max = 999,  mob = "Vampire",           qName = "ZombieQuest",       qLv = 2, npcName = "Graveyard Quest Giver",  npcPos = Vector3.new(-5497.06, 47.59, -795.24),   mobPos = Vector3.new(-6037.67, 32.18, -1340.66) },
+        { min = 1000, max = 1049, mob = "Snow Trooper",      qName = "SnowMountainQuest", qLv = 1, npcName = "Snow Quest Giver",       npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(549.15, 427.39, -5563.70) },
+        { min = 1050, max = 1099, mob = "Winter Warrior",    qName = "SnowMountainQuest", qLv = 2, npcName = "Snow Quest Giver",       npcPos = Vector3.new(609.86, 401.45, -5372.26),   mobPos = Vector3.new(1142.75, 475.64, -5199.42) },
+        { min = 1100, max = 1124, mob = "Lab Subordinate",   qName = "IceSideQuest",      qLv = 1, npcName = "Ice Quest Giver",        npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-5707.47, 15.95, -4513.39) },
+        { min = 1125, max = 1174, mob = "Horned Warrior",    qName = "IceSideQuest",      qLv = 2, npcName = "Ice Quest Giver",        npcPos = Vector3.new(-6064.07, 15.24, -4902.98),  mobPos = Vector3.new(-6341.37, 15.95, -5723.16) },
+        { min = 1175, max = 1199, mob = "Magma Ninja",       qName = "FireSideQuest",     qLv = 1, npcName = "Fire Quest Giver",       npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5449.67, 76.66, -5808.20) },
+        { min = 1200, max = 1249, mob = "Lava Pirate",       qName = "FireSideQuest",     qLv = 2, npcName = "Fire Quest Giver",       npcPos = Vector3.new(-5428.03, 15.06, -5299.43),  mobPos = Vector3.new(-5213.33, 49.74, -4701.45) },
+        { min = 1250, max = 1274, mob = "Ship Deckhand",     qName = "ShipQuest1",        qLv = 1, npcName = "Rear Admiral",           npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(1212.01, 150.79, 33059.25) },
+        { min = 1275, max = 1299, mob = "Ship Engineer",     qName = "ShipQuest1",        qLv = 2, npcName = "Rear Admiral",           npcPos = Vector3.new(1037.80, 125.09, 32911.60),  mobPos = Vector3.new(919.48, 43.54, 32779.97) },
+        { min = 1300, max = 1324, mob = "Ship Steward",      qName = "ShipQuest2",        qLv = 1, npcName = "High-rank Officer",      npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(919.44, 129.56, 33436.04) },
+        { min = 1325, max = 1349, mob = "Ship Officer",      qName = "ShipQuest2",        qLv = 2, npcName = "High-rank Officer",      npcPos = Vector3.new(968.81, 125.09, 33244.13),   mobPos = Vector3.new(1036.02, 181.44, 33315.73) },
+        { min = 1350, max = 1374, mob = "Arctic Warrior",    qName = "FrostQuest",        qLv = 1, npcName = "Frost Quest Giver",      npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5966.25, 77.47, -6248.40) },
+        { min = 1375, max = 1424, mob = "Snow Lurker",       qName = "FrostQuest",        qLv = 2, npcName = "Frost Quest Giver",      npcPos = Vector3.new(5667.66, 26.80, -6486.09),   mobPos = Vector3.new(5407.07, 69.19, -6880.88) },
+        { min = 1425, max = 1449, mob = "Sea Soldier",       qName = "ForgottenQuest",    qLv = 1, npcName = "Forgotten Quest Giver",  npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3028.22, 64.67, -9775.43) },
+        { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, npcName = "Forgotten Quest Giver",  npcPos = Vector3.new(-3054.44, 236.87, -10142.82),mobPos = Vector3.new(-3262.00, 298.69, -10552.52) },
     },
     [3] = {
-        { min = 1500, max = 1524, mob = "Pirate Millionaire",    qName = "PiratePortQuest",     qLv = 1, npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-245.99, 47.31, 5584.10) },
-        { min = 1525, max = 1574, mob = "Pistol Billionaire",    qName = "PiratePortQuest",     qLv = 2, npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-187.33, 86.24, 6013.51) },
-        { min = 1575, max = 1599, mob = "Dragon Crew Warrior",   qName = "AmazonQuest",         qLv = 1, npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6141.14, 51.35, -1340.74) },
-        { min = 1600, max = 1624, mob = "Dragon Crew Archer",    qName = "AmazonQuest",         qLv = 2, npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6616.42, 441.77, 446.05) },
-        { min = 1625, max = 1649, mob = "Hydra Enforcer",        qName = "AmazonQuest2",        qLv = 1, npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4685.26, 735.81, 815.34) },
-        { min = 1650, max = 1699, mob = "Venomous Assailant",    qName = "AmazonQuest2",        qLv = 2, npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4729.09, 590.44, -36.98) },
-        { min = 1700, max = 1724, mob = "Marine Commodore",      qName = "MarineTreeIsland",    qLv = 1, npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(2286.01, 73.13, -7159.80) },
-        { min = 1725, max = 1774, mob = "Marine Rear Admiral",   qName = "MarineTreeIsland",    qLv = 2, npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(3656.77, 160.52, -7001.60) },
-        { min = 1775, max = 1799, mob = "Fishman Raider",        qName = "DeepForestIsland3",   qLv = 1, npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10407.53, 331.76, -8368.52) },
-        { min = 1800, max = 1824, mob = "Fishman Captain",       qName = "DeepForestIsland3",   qLv = 2, npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10994.70, 332.00, -8940.31) },
-        { min = 1825, max = 1849, mob = "Forest Pirate",         qName = "DeepForestIsland",    qLv = 1, npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13274.48, 332.38, -7769.58) },
-        { min = 1850, max = 1899, mob = "Mythological Pirate",   qName = "DeepForestIsland",    qLv = 2, npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13680.61, 501.08, -6991.19) },
-        { min = 1900, max = 1924, mob = "Jungle Pirate",         qName = "DeepForestIsland2",   qLv = 1, npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-12256.16, 331.74, -10485.84) },
-        { min = 1925, max = 1974, mob = "Musketeer Pirate",      qName = "DeepForestIsland2",   qLv = 2, npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-13457.90, 391.55, -9859.18) },
-        { min = 1975, max = 1999, mob = "Reborn Skeleton",       qName = "HauntedQuest1",       qLv = 1, npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-8763.72, 165.72, 6159.86) },
-        { min = 2000, max = 2024, mob = "Living Zombie",         qName = "HauntedQuest1",       qLv = 2, npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-10144.13, 138.63, 5838.09) },
-        { min = 2025, max = 2049, mob = "Demonic Soul",          qName = "HauntedQuest2",       qLv = 1, npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9505.87, 172.10, 6158.99) },
-        { min = 2050, max = 2074, mob = "Posessed Mummy",       qName = "HauntedQuest2",       qLv = 2, npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9582.02, 6.25, 6205.48) },
-        { min = 2075, max = 2099, mob = "Peanut Scout",          qName = "NutsIslandQuest",     qLv = 1, npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-2143.24, 47.72, -10029.99) },
-        { min = 2100, max = 2124, mob = "Peanut President",      qName = "NutsIslandQuest",     qLv = 2, npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-1859.35, 38.10, -10422.43) },
-        { min = 2125, max = 2149, mob = "Ice Cream Chef",        qName = "IceCreamIslandQuest", qLv = 1, npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-872.25, 65.82, -10919.96) },
-        { min = 2150, max = 2199, mob = "Ice Cream Commander",   qName = "IceCreamIslandQuest", qLv = 2, npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-558.06, 112.05, -11290.77) },
-        { min = 2200, max = 2224, mob = "Cookie Crafter",        qName = "CakeQuest1",          qLv = 1, npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-2374.14, 37.80, -12125.31) },
-        { min = 2225, max = 2249, mob = "Cake Guard",            qName = "CakeQuest1",          qLv = 2, npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-1598.31, 43.77, -12244.58) },
-        { min = 2250, max = 2274, mob = "Baking Staff",          qName = "CakeQuest2",          qLv = 1, npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-1887.81, 77.62, -12998.35) },
-        { min = 2275, max = 2299, mob = "Head Baker",            qName = "CakeQuest2",          qLv = 2, npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-2216.19, 82.88, -12869.29) },
-        { min = 2300, max = 2324, mob = "Cocoa Warrior",         qName = "ChocQuest1",          qLv = 1, npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(-21.55, 80.57, -12352.39) },
-        { min = 2325, max = 2349, mob = "Chocolate Bar Battler", qName = "ChocQuest1",          qLv = 2, npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(582.59, 77.19, -12463.16) },
-        { min = 2350, max = 2374, mob = "Sweet Thief",           qName = "ChocQuest2",          qLv = 1, npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(165.19, 76.06, -12600.84) },
-        { min = 2375, max = 2399, mob = "Candy Rebel",           qName = "ChocQuest2",          qLv = 2, npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(134.87, 77.25, -12876.54) },
-        { min = 2400, max = 2424, mob = "Candy Pirate",          qName = "CandyQuest1",         qLv = 1, npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-1310.50, 26.02, -14562.40) },
-        { min = 2425, max = 2449, mob = "Snow Demon",            qName = "CandyQuest1",         qLv = 2, npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-880.20, 71.25, -14538.61) },
-        { min = 2450, max = 2474, mob = "Isle Outlaw",           qName = "TikiQuest1",          qLv = 1, npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16442.81, 116.14, -264.46) },
-        { min = 2475, max = 2499, mob = "Island Boy",            qName = "TikiQuest1",          qLv = 2, npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16901.26, 84.07, -192.89) },
-        { min = 2500, max = 2524, mob = "Sun-kissed Warrior",    qName = "TikiQuest2",          qLv = 1, npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16347.00, 64.00, 984.00) },
-        { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16341.90, 88.00, 1127.67) },
-        { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16521.06, 106.09, 1488.78) },
-        { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16850.00, 108.00, 1620.00) },
-        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(11019.00, -2146.00, 9342.00) },
-        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(10808.00, -2030.00, 9364.00) },
-        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(10750.00, -2086.00, 10280.00) },
-        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(11020.00, -2086.00, 10180.00) },
-        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(10920.00, -2086.00, 10850.00) },
-        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(11120.00, -2086.00, 11020.00) },
+        { min = 1500, max = 1524, mob = "Pirate Millionaire",    qName = "PiratePortQuest",     qLv = 1, npcName = "Pirate Port Quest Giver",      npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-245.99, 47.31, 5584.10) },
+        { min = 1525, max = 1574, mob = "Pistol Billionaire",    qName = "PiratePortQuest",     qLv = 2, npcName = "Pirate Port Quest Giver",      npcPos = Vector3.new(-290.07, 42.90, 5581.59),    mobPos = Vector3.new(-187.33, 86.24, 6013.51) },
+        { min = 1575, max = 1599, mob = "Dragon Crew Warrior",   qName = "AmazonQuest",         qLv = 1, npcName = "Dragon Crew Quest Giver",      npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6141.14, 51.35, -1340.74) },
+        { min = 1600, max = 1624, mob = "Dragon Crew Archer",    qName = "AmazonQuest",         qLv = 2, npcName = "Dragon Crew Quest Giver",      npcPos = Vector3.new(5832.84, 51.68, -1101.52),   mobPos = Vector3.new(6616.42, 441.77, 446.05) },
+        { min = 1625, max = 1649, mob = "Hydra Enforcer",        qName = "AmazonQuest2",        qLv = 1, npcName = "Hydra Town Quest Giver",       npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4685.26, 735.81, 815.34) },
+        { min = 1650, max = 1699, mob = "Venomous Assailant",    qName = "AmazonQuest2",        qLv = 2, npcName = "Hydra Town Quest Giver",       npcPos = Vector3.new(5446.88, 601.63, 749.46),    mobPos = Vector3.new(4729.09, 590.44, -36.98) },
+        { min = 1700, max = 1724, mob = "Marine Commodore",      qName = "MarineTreeIsland",    qLv = 1, npcName = "Marine Tree Quest Giver",      npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(2286.01, 73.13, -7159.80) },
+        { min = 1725, max = 1774, mob = "Marine Rear Admiral",   qName = "MarineTreeIsland",    qLv = 2, npcName = "Marine Tree Quest Giver",      npcPos = Vector3.new(2180.54, 27.82, -6741.55),   mobPos = Vector3.new(3656.77, 160.52, -7001.60) },
+        { min = 1775, max = 1799, mob = "Fishman Raider",        qName = "DeepForestIsland3",   qLv = 1, npcName = "Deep Forest Quest Giver",      npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10407.53, 331.76, -8368.52) },
+        { min = 1800, max = 1824, mob = "Fishman Captain",       qName = "DeepForestIsland3",   qLv = 2, npcName = "Deep Forest Quest Giver",      npcPos = Vector3.new(-10581.66, 330.87, -8761.19),mobPos = Vector3.new(-10994.70, 332.00, -8940.31) },
+        { min = 1825, max = 1849, mob = "Forest Pirate",         qName = "DeepForestIsland",    qLv = 1, npcName = "Turtle Adventure Quest Giver", npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13274.48, 332.38, -7769.58) },
+        { min = 1850, max = 1899, mob = "Mythological Pirate",   qName = "DeepForestIsland",    qLv = 2, npcName = "Turtle Adventure Quest Giver", npcPos = Vector3.new(-13234.04, 331.49, -7625.40),mobPos = Vector3.new(-13680.61, 501.08, -6991.19) },
+        { min = 1900, max = 1924, mob = "Jungle Pirate",         qName = "DeepForestIsland2",   qLv = 1, npcName = "Muskets Quest Giver",          npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-12256.16, 331.74, -10485.84) },
+        { min = 1925, max = 1974, mob = "Musketeer Pirate",      qName = "DeepForestIsland2",   qLv = 2, npcName = "Muskets Quest Giver",          npcPos = Vector3.new(-12680.38, 389.97, -9902.02),mobPos = Vector3.new(-13457.90, 391.55, -9859.18) },
+        { min = 1975, max = 1999, mob = "Reborn Skeleton",       qName = "HauntedQuest1",       qLv = 1, npcName = "Haunted Castle Quest Giver 1", npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-8763.72, 165.72, 6159.86) },
+        { min = 2000, max = 2024, mob = "Living Zombie",         qName = "HauntedQuest1",       qLv = 2, npcName = "Haunted Castle Quest Giver 1", npcPos = Vector3.new(-9479.22, 141.22, 5566.09),  mobPos = Vector3.new(-10144.13, 138.63, 5838.09) },
+        { min = 2025, max = 2049, mob = "Demonic Soul",          qName = "HauntedQuest2",       qLv = 1, npcName = "Haunted Castle Quest Giver 2", npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9505.87, 172.10, 6158.99) },
+        { min = 2050, max = 2074, mob = "Posessed Mummy",       qName = "HauntedQuest2",       qLv = 2, npcName = "Haunted Castle Quest Giver 2", npcPos = Vector3.new(-9516.99, 172.02, 6078.47),  mobPos = Vector3.new(-9582.02, 6.25, 6205.48) },
+        { min = 2075, max = 2099, mob = "Peanut Scout",          qName = "NutsIslandQuest",     qLv = 1, npcName = "Peanut Quest Giver",           npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-2143.24, 47.72, -10029.99) },
+        { min = 2100, max = 2124, mob = "Peanut President",      qName = "NutsIslandQuest",     qLv = 2, npcName = "Peanut Quest Giver",           npcPos = Vector3.new(-2104.39, 38.10, -10194.22), mobPos = Vector3.new(-1859.35, 38.10, -10422.43) },
+        { min = 2125, max = 2149, mob = "Ice Cream Chef",        qName = "IceCreamIslandQuest", qLv = 1, npcName = "Ice Cream Quest Giver",        npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-872.25, 65.82, -10919.96) },
+        { min = 2150, max = 2199, mob = "Ice Cream Commander",   qName = "IceCreamIslandQuest", qLv = 2, npcName = "Ice Cream Quest Giver",        npcPos = Vector3.new(-820.65, 65.82, -10965.80),  mobPos = Vector3.new(-558.06, 112.05, -11290.77) },
+        { min = 2200, max = 2224, mob = "Cookie Crafter",        qName = "CakeQuest1",          qLv = 1, npcName = "Cake Quest Giver 1",           npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-2374.14, 37.80, -12125.31) },
+        { min = 2225, max = 2249, mob = "Cake Guard",            qName = "CakeQuest1",          qLv = 2, npcName = "Cake Quest Giver 1",           npcPos = Vector3.new(-2021.32, 37.80, -12028.73), mobPos = Vector3.new(-1598.31, 43.77, -12244.58) },
+        { min = 2250, max = 2274, mob = "Baking Staff",          qName = "CakeQuest2",          qLv = 1, npcName = "Cake Quest Giver 2",           npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-1887.81, 77.62, -12998.35) },
+        { min = 2275, max = 2299, mob = "Head Baker",            qName = "CakeQuest2",          qLv = 2, npcName = "Cake Quest Giver 2",           npcPos = Vector3.new(-1927.92, 37.80, -12842.54), mobPos = Vector3.new(-2216.19, 82.88, -12869.29) },
+        { min = 2300, max = 2324, mob = "Cocoa Warrior",         qName = "ChocQuest1",          qLv = 1, npcName = "Chocolate Quest Giver 1",      npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(-21.55, 80.57, -12352.39) },
+        { min = 2325, max = 2349, mob = "Chocolate Bar Battler", qName = "ChocQuest1",          qLv = 2, npcName = "Chocolate Quest Giver 1",      npcPos = Vector3.new(233.23, 29.88, -12201.23),   mobPos = Vector3.new(582.59, 77.19, -12463.16) },
+        { min = 2350, max = 2374, mob = "Sweet Thief",           qName = "ChocQuest2",          qLv = 1, npcName = "Chocolate Quest Giver 2",      npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(165.19, 76.06, -12600.84) },
+        { min = 2375, max = 2399, mob = "Candy Rebel",           qName = "ChocQuest2",          qLv = 2, npcName = "Chocolate Quest Giver 2",      npcPos = Vector3.new(150.51, 30.69, -12774.50),   mobPos = Vector3.new(134.87, 77.25, -12876.54) },
+        { min = 2400, max = 2424, mob = "Candy Pirate",          qName = "CandyQuest1",         qLv = 1, npcName = "Candy Cane Quest Giver",       npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-1310.50, 26.02, -14562.40) },
+        { min = 2425, max = 2449, mob = "Snow Demon",            qName = "CandyQuest1",         qLv = 2, npcName = "Candy Cane Quest Giver",       npcPos = Vector3.new(-1150.04, 20.38, -14446.33), mobPos = Vector3.new(-880.20, 71.25, -14538.61) },
+        { min = 2450, max = 2474, mob = "Isle Outlaw",           qName = "TikiQuest1",          qLv = 1, npcName = "Tiki Quest Giver 1",           npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16442.81, 116.14, -264.46) },
+        { min = 2475, max = 2499, mob = "Island Boy",            qName = "TikiQuest1",          qLv = 2, npcName = "Tiki Quest Giver 1",           npcPos = Vector3.new(-16547.75, 61.14, -173.41),  mobPos = Vector3.new(-16901.26, 84.07, -192.89) },
+        { min = 2500, max = 2524, mob = "Sun-kissed Warrior",    qName = "TikiQuest2",          qLv = 1, npcName = "Tiki Quest Giver 2",           npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16347.00, 64.00, 984.00) },
+        { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, npcName = "Tiki Quest Giver 2",           npcPos = Vector3.new(-16539.08, 55.69, 1051.57),  mobPos = Vector3.new(-16341.90, 88.00, 1127.67) },
+        { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, npcName = "Tiki Quest Giver 3",           npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16521.06, 106.09, 1488.78) },
+        { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, npcName = "Tiki Quest Giver 3",           npcPos = Vector3.new(-16661.89, 105.29, 1576.70), mobPos = Vector3.new(-16850.00, 108.00, 1620.00) },
+        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, npcName = "Submerged Quest Giver 1",      npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(11019.00, -2146.00, 9342.00) },
+        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, npcName = "Submerged Quest Giver 1",      npcPos = Vector3.new(10655.00, -2018.00, 9254.00),  mobPos = Vector3.new(10808.00, -2030.00, 9364.00) },
+        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, npcName = "Submerged Quest Giver 2",      npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(10750.00, -2086.00, 10280.00) },
+        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, npcName = "Submerged Quest Giver 2",      npcPos = Vector3.new(10882.00, -2086.00, 10034.00), mobPos = Vector3.new(11020.00, -2086.00, 10180.00) },
+        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, npcName = "Submerged Quest Giver 3",      npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(10920.00, -2086.00, 10850.00) },
+        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, npcName = "Submerged Quest Giver 3",      npcPos = Vector3.new(10720.00, -2086.00, 10680.00), mobPos = Vector3.new(11120.00, -2086.00, 11020.00) },
     }
 }
 
@@ -1889,9 +1896,6 @@ local WaypointsBySea = {
     }
 }
 
--- ------------------------------------------
--- 3. CÁC HÀM BỔ TRỢ CHO AUTO FARM LEVEL
--- ------------------------------------------
 local function stripMobLevel(rawName)
     if type(rawName) ~= "string" then return "" end
     local clean = string.gsub(rawName, "%s*%[Lv%.%s*%d+%]%s*$", "")
@@ -1900,6 +1904,125 @@ local function stripMobLevel(rawName)
     return clean
 end
 
+local LiveCalibratedStats = { npcs = 0, mobs = 0 }
+
+local function calibrateLiveCoordinates(exportReport)
+    local seaQuests = QuestTable[CurrentSea] or QuestTable[1]
+    local liveNpcs = {}
+    local liveMobSpawns = {}
+
+    for _, folder in ipairs({ ReplicatedStorage:FindFirstChild("NPCs"), workspace:FindFirstChild("NPCs") }) do
+        if folder then
+            for _, npc in ipairs(folder:GetChildren()) do
+                local nHrp = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart or npc:FindFirstChildWhichIsA("BasePart")
+                if nHrp then
+                    liveNpcs[npc.Name] = nHrp.Position
+                end
+            end
+        end
+    end
+
+    local wo = workspace:FindFirstChild("_WorldOrigin")
+    local es = wo and wo:FindFirstChild("EnemySpawns")
+    if es then
+        for _, sp in ipairs(es:GetChildren()) do
+            local mName = stripMobLevel(sp.Name)
+            local cf = nil
+            if sp:IsA("BasePart") then
+                cf = sp.CFrame
+            elseif sp:IsA("Model") then
+                local pp = sp.PrimaryPart or sp:FindFirstChildWhichIsA("BasePart")
+                if pp then cf = pp.CFrame end
+            end
+            if cf and mName ~= "" then
+                liveMobSpawns[mName] = liveMobSpawns[mName] or {}
+                table.insert(liveMobSpawns[mName], cf.Position)
+            end
+        end
+    end
+
+    local enemiesFolder = workspace:FindFirstChild("Enemies")
+    if enemiesFolder then
+        for _, mob in ipairs(enemiesFolder:GetChildren()) do
+            local mName = stripMobLevel(mob.Name)
+            local mHrp = mob:FindFirstChild("HumanoidRootPart")
+            if mHrp and mName ~= "" then
+                liveMobSpawns[mName] = liveMobSpawns[mName] or {}
+                table.insert(liveMobSpawns[mName], mHrp.Position)
+            end
+        end
+    end
+
+    local updatedNpcCount, updatedMobCount = 0, 0
+    for _, q in ipairs(seaQuests) do
+        if q.npcName and liveNpcs[q.npcName] then
+            q.npcPos = liveNpcs[q.npcName]
+            updatedNpcCount = updatedNpcCount + 1
+        end
+        local spawns = liveMobSpawns[q.mob]
+        if spawns and #spawns > 0 then
+            local sum, count = Vector3.zero, 0
+            for _, p in ipairs(spawns) do
+                if (p - q.mobPos).Magnitude <= 600 then
+                    sum = sum + p
+                    count = count + 1
+                end
+            end
+            if count > 0 then
+                q.mobPos = sum / count
+                updatedMobCount = updatedMobCount + 1
+            end
+        end
+    end
+
+    LiveCalibratedStats.npcs = updatedNpcCount
+    LiveCalibratedStats.mobs = updatedMobCount
+
+    if exportReport then
+        local reportLines = {
+            string.format("=== BLOX FRUITS LIVE COORDS (SEA %d | PlaceId: %d) ===", CurrentSea, game.PlaceId)
+        }
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            table.insert(reportLines, string.format("MyPos = Vector3.new(%.2f, %.2f, %.2f)", hrp.Position.X, hrp.Position.Y, hrp.Position.Z))
+        end
+        for _, q in ipairs(seaQuests) do
+            table.insert(reportLines, string.format(
+                "[Lv.%d-%d] %s | NPC(%s)=Vector3.new(%.2f, %.2f, %.2f) | MOB=Vector3.new(%.2f, %.2f, %.2f)",
+                q.min, q.max, q.mob, tostring(q.npcName),
+                q.npcPos.X, q.npcPos.Y, q.npcPos.Z,
+                q.mobPos.X, q.mobPos.Y, q.mobPos.Z
+            ))
+        end
+        local reportText = table.concat(reportLines, "\n")
+        print(reportText)
+        if setclipboard then pcall(setclipboard, reportText) end
+        if writefile then pcall(writefile, "Spooky_Live_Coords.txt", reportText) end
+        if _G.Spooky_Log then
+            _G.Spooky_Log(string.format("Scanned %d NPCs & %d Camps (Copied!)", updatedNpcCount, updatedMobCount))
+        end
+    end
+end
+
+task.spawn(function()
+    calibrateLiveCoordinates(false)
+    if _G.Spooky_Log and (LiveCalibratedStats.npcs > 0 or LiveCalibratedStats.mobs > 0) then
+        _G.Spooky_Log(string.format("Live Sync: %d NPCs, %d Mobs", LiveCalibratedStats.npcs, LiveCalibratedStats.mobs))
+    end
+    local npcFolder = workspace:FindFirstChild("NPCs")
+    if npcFolder then
+        registerConnection(npcFolder.ChildAdded:Connect(function()
+            task.delay(0.5, function()
+                if isCurrentSession() then calibrateLiveCoordinates(false) end
+            end)
+        end))
+    end
+end)
+
+-- ------------------------------------------
+-- 3. CÁC HÀM CHỌN NHIỆM VỤ & CHUYỂN SEA
+-- ------------------------------------------
 local submergedFallbackActive = false
 local submergedWaitStart = 0
 local lastSubmarineInvoke = 0
@@ -1911,7 +2034,6 @@ local function selectQuestForPlayer()
         lv = LocalPlayer.Data.Level.Value
     end)
 
-    -- Nếu ở Sea 3 (Lv >= 2600) nhưng chưa mở khóa khu vực ngầm Submerged Island -> tự chọn TikiQuest3 (Skull Slayer)
     if CurrentSea == 3 and lv >= 2600 and submergedFallbackActive then
         for _, q in ipairs(seaQuests) do
             if q.qName == "TikiQuest3" and q.qLv == 2 then
@@ -1982,7 +2104,6 @@ local function processOverLevelSeaTransfer()
         end
     end
 
-    -- Sau 6 giây nếu không sang được Sea mới (do chưa làm quest mở khóa) -> dừng thử và farm bãi cao nhất của Sea hiện tại
     if os.clock() - seaTransferStart > 6.0 then
         seaTransferBlocked = true
         if _G.Spooky_Log then
@@ -2099,7 +2220,7 @@ end
 
 -- 4. NoClip (Xuyên vật cản)
 local function updateNoClipLoop()
-    local needNoClip = FeatureStates["NoClip"] or FeatureStates["AutoQuest"] or FeatureStates["FarmLevel"] or FeatureStates["AutoCollect"] or FeatureStates["Flight"] or (Pilot.Target ~= nil)
+    local needNoClip = FeatureStates["NoClip"] or FeatureStates["AutoQuest"] or FeatureStates["FarmLevel"] or FeatureStates["AutoCollect"] or FeatureStates["Flight"] or (activeFarmTween ~= nil)
     if not needNoClip then
         disconnectConnection("NoClip")
         local char = LocalPlayer.Character
@@ -2198,7 +2319,7 @@ local function setFlight(enabled)
         if not bv then
             bv = Instance.new("BodyVelocity")
             bv.Name = "SpookyFlyBV"
-            bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+            bv.MaxForce = Vector3.new(100000, 100000, 100000)
             bv.Velocity = Vector3.zero
             bv.Parent = root
         end
@@ -2207,8 +2328,8 @@ local function setFlight(enabled)
         if not bg then
             bg = Instance.new("BodyGyro")
             bg.Name = "SpookyFlyBG"
-            bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
-            bg.P = 9e4
+            bg.MaxTorque = Vector3.new(100000, 100000, 100000)
+            bg.P = 90000
             bg.Parent = root
         end
 
@@ -2346,7 +2467,7 @@ task.spawn(function()
 end)
 
 -- ------------------------------------------
--- 4. VÒNG LẶP CHÍNH AUTO FARM LEVEL & AUTO QUEST (MÁY TRẠNG THÁI SẠCH)
+-- 4. VÒNG LẶP CHÍNH AUTO FARM LEVEL & AUTO QUEST (KHÓA MỤC TIÊU BÃI & CHỐNG TRÔI)
 -- ------------------------------------------
 local activeTargetMob = nil
 local lastAnnouncedMob = ""
@@ -2354,7 +2475,7 @@ local lastQuestInvokeTime = 0
 local wasAutoRunning = false
 
 task.spawn(function()
-    while task.wait(0.1) do
+    while task.wait(0.12) do
         if not isCurrentSession() then break end
 
         local char = LocalPlayer.Character
@@ -2362,7 +2483,6 @@ task.spawn(function()
         local hum = char and char:FindFirstChildOfClass("Humanoid")
 
         if char and hrp and hum and hum.Health > 0 then
-            -- Auto Buff độc lập
             if FeatureStates["AutoBuff"] then
                 ensureBusoHaki(char)
             end
@@ -2370,7 +2490,6 @@ task.spawn(function()
             local runFarm = (FeatureStates["FarmLevel"] == true)
             local runQuestOnly = (not runFarm) and (FeatureStates["AutoQuest"] == true)
 
-            -- Auto Action độc lập
             if FeatureStates["AutoAction"] and not runFarm and not runQuestOnly and not FeatureStates["FastAttack"] then
                 performNormalAttack(char)
             end
@@ -2379,9 +2498,8 @@ task.spawn(function()
                 wasAutoRunning = true
                 updateNoClipLoop()
 
-                -- Bước 0: Kiểm tra vượt cấp để chuyển Sea nếu bật AutoSeaTravel
                 if runFarm and processOverLevelSeaTransfer() then
-                    task.wait(0.2)
+                    task.wait(0.25)
                     continue
                 end
 
@@ -2390,7 +2508,6 @@ task.spawn(function()
                 local questGui = mainGui and mainGui:FindFirstChild("Quest")
                 local questActive = (questGui ~= nil and questGui.Visible == true)
 
-                -- Nếu đang bật FarmLevel và đã lên cấp vượt bậc nhiệm vụ đang nhận -> Hủy nhiệm vụ cũ
                 if runFarm and questActive then
                     local guiQuest = readQuestFromGui(questGui)
                     if guiQuest and guiQuest.mob ~= quest.mob then
@@ -2399,12 +2516,11 @@ task.spawn(function()
                             ReplicatedStorage.Remotes.CommF_:InvokeServer("AbandonQuest")
                         end)
                         if _G.Spooky_Log then _G.Spooky_Log("New Tier: " .. quest.mob) end
-                        task.wait(0.35)
+                        task.wait(0.4)
                         continue
                     end
                 end
 
-                -- Nếu chỉ bật AutoQuest lẻ và đã có nhiệm vụ trên màn hình -> đọc đúng tên quái của nhiệm vụ đó
                 if runQuestOnly and questActive then
                     local guiQuest = readQuestFromGui(questGui)
                     if guiQuest then
@@ -2416,23 +2532,22 @@ task.spawn(function()
                     lastAnnouncedMob = quest.mob
                     activeTargetMob = nil
                     if _G.Spooky_Log then
-                        _G.Spooky_Log(string.format("[Sea %d] Target: %s", CurrentSea, quest.mob))
+                        _G.Spooky_Log(string.format("[Sea %d] Farm: %s", CurrentSea, quest.mob))
                     end
                 end
 
-                -- Kiểm tra đường xuống Submerged Island (Sea 3, Lv >= 2600)
                 if processSubmergedWarp(hrp, quest) then
                     task.wait(0.2)
                     continue
                 end
 
                 -- TRẠNG THÁI A: CHƯA CÓ NHIỆM VỤ -> BAY TỚI NPC NHẬN NHIỆM VỤ
-                if questGui and not questActive then
+                if not questActive then
                     activeTargetMob = nil
                     local npcGoal = quest.npcPos + Vector3.new(0, 3, 0)
                     setPilotTarget(npcGoal, true)
 
-                    if (hrp.Position - npcGoal).Magnitude <= 12 then
+                    if (hrp.Position - npcGoal).Magnitude <= 16 then
                         if os.clock() - lastQuestInvokeTime >= 1.0 then
                             lastQuestInvokeTime = os.clock()
                             pcall(function()
@@ -2446,26 +2561,29 @@ task.spawn(function()
                     equipSelectedWeapon(char)
                     local enemies = workspace:FindFirstChild("Enemies")
 
-                    -- Kiểm tra mục tiêu đang khóa còn hợp lệ không
+                    -- Kiểm tra mục tiêu đang khóa còn sống và vẫn nằm trong bãi quái (<= 220 studs từ tâm bãi) không
                     if activeTargetMob then
                         local tHrp = activeTargetMob:FindFirstChild("HumanoidRootPart")
                         local tHum = activeTargetMob:FindFirstChildOfClass("Humanoid")
-                        if not (activeTargetMob.Parent and tHrp and tHum and tHum.Health > 0 and stripMobLevel(activeTargetMob.Name) == quest.mob) then
+                        local outOfCamp = tHrp and ((tHrp.Position - quest.mobPos).Magnitude > 220)
+                        if not (activeTargetMob.Parent and tHrp and tHum and tHum.Health > 0 and stripMobLevel(activeTargetMob.Name) == quest.mob) or outOfCamp then
                             activeTargetMob = nil
                         end
                     end
 
-                    -- Tìm quái gần nhất trong bãi nếu chưa có mục tiêu
+                    -- Tìm quái gần bãi/gần nhân vật nhất nhưng bắt buộc nằm trong bán kính 220 studs quanh tâm bãi quái
                     if not activeTargetMob and enemies then
                         local bestDist = math.huge
                         for _, mob in ipairs(enemies:GetChildren()) do
                             local mHrp = mob:FindFirstChild("HumanoidRootPart")
                             local mHum = mob:FindFirstChildOfClass("Humanoid")
                             if mHrp and mHum and mHum.Health > 0 and stripMobLevel(mob.Name) == quest.mob then
-                                local d = (hrp.Position - mHrp.Position).Magnitude
-                                if d < bestDist then
-                                    bestDist = d
-                                    activeTargetMob = mob
+                                if (mHrp.Position - quest.mobPos).Magnitude <= 220 then
+                                    local d = (hrp.Position - mHrp.Position).Magnitude
+                                    if d < bestDist then
+                                        bestDist = d
+                                        activeTargetMob = mob
+                                    end
                                 end
                             end
                         end
@@ -2474,8 +2592,7 @@ task.spawn(function()
                     if activeTargetMob and activeTargetMob:FindFirstChild("HumanoidRootPart") then
                         local targetHrp = activeTargetMob.HumanoidRootPart
 
-                        -- Gom quái cùng tên lại 1 điểm khi nhân vật đã áp sát bãi
-                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - targetHrp.Position).Magnitude <= 150 then
+                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - targetHrp.Position).Magnitude <= 140 then
                             pcall(function()
                                 if sethiddenproperty then
                                     sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
@@ -2489,7 +2606,7 @@ task.spawn(function()
                                 if mob ~= activeTargetMob and stripMobLevel(mob.Name) == quest.mob then
                                     local mHrp = mob:FindFirstChild("HumanoidRootPart")
                                     local mHum = mob:FindFirstChildOfClass("Humanoid")
-                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - targetHrp.Position).Magnitude <= 220 then
+                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - targetHrp.Position).Magnitude <= 180 then
                                         mHrp.CFrame = targetHrp.CFrame
                                         mHrp.CanCollide = false
                                         mHrp.AssemblyLinearVelocity = Vector3.zero
@@ -2510,7 +2627,6 @@ task.spawn(function()
                         setPilotTarget(quest.mobPos + Vector3.new(0, StudioConfig.HoverHeight, 0), true)
                     end
                 else
-                    -- Nếu chỉ bật AutoQuest và đã nhận xong nhiệm vụ -> thả điều khiển
                     clearPilot()
                 end
             elseif wasAutoRunning then
@@ -2823,14 +2939,21 @@ do
         )
 
         FeatureStates["AutoSeaTravel"] = true
-        c:rowFull(function(parent, size, pos)
-            return createToggleButton(parent, "AutoSeaTravel", "Auto Sea Travel (Over-Lv)", size, pos, function(state)
-                if state then
-                    seaTransferBlocked = false
-                    seaTransferStart = 0
-                end
-            end)
-        end)
+        c:row2(
+            function(parent, size, pos)
+                return createToggleButton(parent, "AutoSeaTravel", "Auto Sea Travel", size, pos, function(state)
+                    if state then
+                        seaTransferBlocked = false
+                        seaTransferStart = 0
+                    end
+                end)
+            end,
+            function(parent, size, pos)
+                return createActionButton(parent, "Scan Live Coords", size, pos, function()
+                    calibrateLiveCoordinates(true)
+                end)
+            end
+        )
     end)
 
     mainTab:addCard("Attack Range & Movement", function(c)
