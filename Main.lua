@@ -1653,7 +1653,7 @@ local function tweenToCFrame(targetCFrame, stopConditionFn)
 end
 
 -- ==========================================
--- DỮ LIỆU SEA, NHIỆM VỤ (MAX 2800) & TỌA ĐỘ ĐẢO
+-- DỮ LIỆU SEA, NHIỆM VỤ (12/2026 - MAX 2800) & TỌA ĐỘ ĐẢO
 -- ==========================================
 local CurrentSea = 1
 if game.PlaceId == 4442272183 then
@@ -1770,11 +1770,13 @@ local QuestDatabase = {
         { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16341, 88, 1127) },
         { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16521, 106, 1488) },
         { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16850, 108, 1620) },
-        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
-        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
-        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
-        { min = 2675, max = 2699, mob = "High Disciple",         qName = "SubmergedQuest2",     qLv = 2, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
-        { min = 2700, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 1, qPos = CFrame.new(-16547, 61, -173),  mPos = CFrame.new(-16547, 61, -173) },
+        -- Submerged Island (Lv. 2600 - 2800 Max Grind 12/2026)
+        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11019, -1988, 10050) },
+        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11106, -1988, 10220) },
+        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(10699, -1988, 9995),  mPos = CFrame.new(10750, -1988, 10350) },
+        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, qPos = CFrame.new(10699, -1988, 9995),  mPos = CFrame.new(10880, -1988, 10520) },
+        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, qPos = CFrame.new(10720, -1988, 10680), mPos = CFrame.new(10920, -1988, 10850) },
+        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, qPos = CFrame.new(10720, -1988, 10680), mPos = CFrame.new(11120, -1988, 11020) },
     }
 }
 
@@ -1813,7 +1815,7 @@ local WaypointsBySea = {
         ["Haunted Castle"]    = CFrame.new(-9515, 164, 5786),
         ["Sea of Treats"]     = CFrame.new(-2122, 53, -10185),
         ["Tiki Outpost"]      = CFrame.new(-16547, 61, -173),
-        ["Submerged Island"]  = CFrame.new(-16547, 61, -173),
+        ["Submerged Island"]  = CFrame.new(10705, -1988, 9995),
     }
 }
 
@@ -1829,6 +1831,115 @@ local function getQuestForCurrentLevel()
         end
     end
     return list[#list]
+end
+
+-- ==========================================
+-- BỘ NHẬN DIỆN BÃI QUÁI & NPC TỪNG SEA TỰ ĐỘNG
+-- ==========================================
+
+-- Chuẩn hóa tên quái: bỏ hậu tố "[Lv. 123]" để khớp chính xác tên gốc
+local function cleanMobName(rawName)
+    if type(rawName) ~= "string" then return "" end
+    local stripped = string.gsub(rawName, "%s*%[Lv%.%s*%d+%]%s*$", "")
+    stripped = string.gsub(stripped, "^%s+", "")
+    stripped = string.gsub(stripped, "%s+$", "")
+    return stripped
+end
+
+-- Quét toàn bộ điểm spawn thực tế của bãi quái trong workspace._WorldOrigin.EnemySpawns
+local function getMobCampData(mobName, fallbackCFrame)
+    local points = {}
+    local worldOrigin = workspace:FindFirstChild("_WorldOrigin")
+    local enemySpawns = worldOrigin and worldOrigin:FindFirstChild("EnemySpawns")
+
+    if enemySpawns then
+        for _, sp in ipairs(enemySpawns:GetChildren()) do
+            if cleanMobName(sp.Name) == mobName then
+                local cf = nil
+                if sp:IsA("BasePart") then
+                    cf = sp.CFrame
+                elseif sp:IsA("Model") then
+                    local pp = sp.PrimaryPart or sp:FindFirstChildWhichIsA("BasePart")
+                    if pp then cf = pp.CFrame end
+                end
+                if cf then
+                    table.insert(points, cf)
+                end
+            end
+        end
+    end
+
+    if #points == 0 then
+        return fallbackCFrame, { fallbackCFrame }
+    end
+
+    -- Tính tâm bãi quái (Centroid) từ các điểm spawn tìm được
+    local sum = Vector3.zero
+    for _, cf in ipairs(points) do
+        sum = sum + cf.Position
+    end
+    local centerCF = CFrame.new(sum / #points)
+    return centerCF, points
+end
+
+-- Tự động tìm vị trí NPC giao nhiệm vụ trực tiếp trong workspace.NPCs / ReplicatedStorage.NPCs
+local function resolveQuestNpcCFrame(questInfo)
+    local folders = { workspace:FindFirstChild("NPCs"), ReplicatedStorage:FindFirstChild("NPCs") }
+    local bestCF = questInfo.qPos
+    local bestDist = 220
+
+    for _, folder in ipairs(folders) do
+        if folder then
+            for _, npc in ipairs(folder:GetChildren()) do
+                local nHrp = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+                if nHrp then
+                    local d = (nHrp.Position - questInfo.qPos.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestCF = nHrp.CFrame
+                    end
+                end
+            end
+        end
+    end
+    return bestCF
+end
+
+-- Tự động đọc tên quái từ bảng nhiệm vụ đang nhận trên UI (hỗ trợ cả khi bật lẻ AutoQuest)
+local function parseActiveQuestMobFromGui(questGui)
+    if not (questGui and questGui.Visible) then return nil end
+    local container = questGui:FindFirstChild("Container")
+    local qTitle = container and container:FindFirstChild("QuestTitle")
+    local titleLbl = qTitle and qTitle:FindFirstChild("Title")
+    if not (titleLbl and type(titleLbl.Text) == "string" and titleLbl.Text ~= "") then
+        return nil
+    end
+
+    local list = QuestDatabase[CurrentSea] or QuestDatabase[1]
+    for _, q in ipairs(list) do
+        if string.find(titleLbl.Text, q.mob, 1, true) then
+            return q
+        end
+    end
+    return nil
+end
+
+-- Hỗ trợ tự đi tàu ngầm xuống Submerged Island (Sea 3, Lv >= 2600) nếu nhân vật đang ở trên mặt biển
+local lastSubmarineCall = 0
+local function ensureSubmergedAccess(hrp, targetY)
+    if CurrentSea ~= 3 then return false end
+    if targetY < -500 and hrp.Position.Y > -500 then
+        if os.clock() - lastSubmarineCall > 2.5 then
+            lastSubmarineCall = os.clock()
+            pcall(function()
+                ReplicatedStorage.Remotes.CommF_:InvokeServer("SubmarineWorker", "SubmergedIsland")
+            end)
+            pcall(function()
+                ReplicatedStorage.Remotes.CommF_:InvokeServer("TravelToSubmergedIsland")
+            end)
+        end
+    end
+    return false
 end
 
 -- ==========================================
@@ -2012,7 +2123,7 @@ local function performAttack(char)
     VirtualUser:Button1Down(Vector2.new(1280, 672))
 end
 
--- 7A. Luồng Đánh Nhanh & Đánh Xa Đa Mục Tiêu (Modules.Net)
+-- 7A. Luồng Đánh Nhanh & Đánh Xa Đa Mục Tiêu (Modules.Net - Giữ nguyên)
 local cachedRegisterAttack, cachedRegisterHit = nil, nil
 local function getNetCombatRemotes()
     if cachedRegisterAttack and cachedRegisterAttack.Parent and cachedRegisterHit and cachedRegisterHit.Parent then
@@ -2068,7 +2179,11 @@ task.spawn(function()
     end
 end)
 
--- 7B. Vòng lặp Farm Level (1 - 2800) + Auto Quest + Bring Targets + Auto Action + Auto Buff
+-- 7B. Vòng lặp Farm Level (1 - 2800) nhận diện bãi quái từng Sea tự động
+local patrolIndex = 1
+local lastPatrolStep = 0
+local lastLoggedMob = ""
+
 task.spawn(function()
     while task.wait(0.15) do
         if not isCurrentSession() then break end
@@ -2105,7 +2220,7 @@ task.spawn(function()
                 local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
                 local questGui = mainGui and mainGui:FindFirstChild("Quest")
 
-                -- Tự động hủy nhiệm vụ cũ nếu nhân vật đã lên cấp vượt bậc nhiệm vụ hiện tại
+                -- Tự động hủy nhiệm vụ cũ nếu FarmLevel đang bật và nhân vật đã lên cấp vượt bậc nhiệm vụ hiện tại
                 if questGui and questGui.Visible and FeatureStates["FarmLevel"] then
                     local container = questGui:FindFirstChild("Container")
                     local qTitle = container and container:FindFirstChild("QuestTitle")
@@ -2115,15 +2230,35 @@ task.spawn(function()
                         pcall(function()
                             ReplicatedStorage.Remotes.CommF_:InvokeServer("AbandonQuest")
                         end)
-                        if _G.Spooky_Log then _G.Spooky_Log("New Quest: " .. questInfo.mob) end
+                        if _G.Spooky_Log then _G.Spooky_Log("Switch Quest: " .. questInfo.mob) end
                         task.wait(0.4)
                     end
                 end
 
+                -- Nếu đang có nhiệm vụ sẵn trên màn hình, đồng bộ đúng dữ liệu quái của nhiệm vụ đó
+                if questGui and questGui.Visible then
+                    local activeGuiQuest = parseActiveQuestMobFromGui(questGui)
+                    if activeGuiQuest then
+                        questInfo = activeGuiQuest
+                    end
+                end
+
+                if lastLoggedMob ~= questInfo.mob then
+                    lastLoggedMob = questInfo.mob
+                    patrolIndex = 1
+                    if _G.Spooky_Log then
+                        _G.Spooky_Log(string.format("[Sea %d] Target: %s", CurrentSea, questInfo.mob))
+                    end
+                end
+
+                -- Kiểm tra đường xuống Submerged Island nếu ở Sea 3 và Lv >= 2600
+                ensureSubmergedAccess(hrp, questInfo.qPos.Position.Y)
+
                 if questGui and not questGui.Visible then
-                    -- Bay tới NPC nhận nhiệm vụ
-                    if (hrp.Position - questInfo.qPos.Position).Magnitude > 15 then
-                        tweenToCFrame(questInfo.qPos, function()
+                    -- Bay tới vị trí NPC nhận nhiệm vụ (tự khớp vị trí NPC thực tế nếu đã stream)
+                    local npcCF = resolveQuestNpcCFrame(questInfo)
+                    if (hrp.Position - npcCF.Position).Magnitude > 16 then
+                        tweenToCFrame(npcCF, function()
                             return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
                         end)
                     else
@@ -2134,10 +2269,10 @@ task.spawn(function()
                         task.wait(0.35)
                     end
                 else
-                    -- Tìm quái theo nhiệm vụ hiện tại
+                    -- Tìm quái tại bãi quái tương ứng trong Sea hiện tại
                     equipChosenWeapon(char)
+                    local campCenter, campSpawns = getMobCampData(questInfo.mob, questInfo.mPos)
                     local targetMob, shortest = nil, math.huge
-                    local fallbackMob, fallbackDist = nil, math.huge
                     local enemies = workspace:FindFirstChild("Enemies")
 
                     if enemies then
@@ -2145,29 +2280,21 @@ task.spawn(function()
                             local mHrp = mob:FindFirstChild("HumanoidRootPart")
                             local mHum = mob:FindFirstChildOfClass("Humanoid")
                             if mHrp and mHum and mHum.Health > 0 then
-                                local d = (hrp.Position - mHrp.Position).Magnitude
-                                if mob.Name == questInfo.mob then
+                                if cleanMobName(mob.Name) == questInfo.mob then
+                                    local d = (hrp.Position - mHrp.Position).Magnitude
                                     if d < shortest then
                                         shortest = d
                                         targetMob = mob
                                     end
-                                elseif d < fallbackDist and d <= 350 then
-                                    fallbackDist = d
-                                    fallbackMob = mob
                                 end
                             end
                         end
                     end
 
-                    -- Dự phòng: nếu đã đứng ở bãi quái mà chưa thấy quái đúng tên (khu vực mới), đánh quái gần nhất
-                    if not targetMob and (hrp.Position - questInfo.mPos.Position).Magnitude <= 120 then
-                        targetMob = fallbackMob
-                    end
-
                     if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
                         local tHrp = targetMob.HumanoidRootPart
 
-                        -- Bring Targets: gom quái cùng tên lại 1 điểm
+                        -- Bring Targets: gom toàn bộ quái cùng bãi lại 1 điểm
                         if FeatureStates["BringTargets"] and enemies then
                             pcall(function()
                                 if sethiddenproperty then
@@ -2175,10 +2302,10 @@ task.spawn(function()
                                 end
                             end)
                             for _, mob in ipairs(enemies:GetChildren()) do
-                                if mob.Name == targetMob.Name then
+                                if cleanMobName(mob.Name) == questInfo.mob then
                                     local mHrp = mob:FindFirstChild("HumanoidRootPart")
                                     local mHum = mob:FindFirstChildOfClass("Humanoid")
-                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 250 then
+                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 300 then
                                         mHrp.CFrame = tHrp.CFrame
                                         mHrp.CanCollide = false
                                         mHrp.Size = Vector3.new(60, 60, 60)
@@ -2197,8 +2324,17 @@ task.spawn(function()
                             performAttack(char)
                         end
                     else
-                        -- Chưa thấy quái spawn thì bay tới tâm bãi quái chờ
-                        local waitPos = questInfo.mPos * CFrame.new(0, StudioConfig.HoverHeight, 0)
+                        -- Chưa thấy quái sống: lần lượt quét qua các điểm spawn thực tế trong bãi quái (EnemySpawns) để kích hoạt stream/respawn
+                        local targetSpawnCF = campCenter
+                        if #campSpawns > 0 then
+                            if os.clock() - lastPatrolStep > 2.2 then
+                                lastPatrolStep = os.clock()
+                                patrolIndex = (patrolIndex % #campSpawns) + 1
+                            end
+                            targetSpawnCF = campSpawns[patrolIndex] or campCenter
+                        end
+
+                        local waitPos = targetSpawnCF * CFrame.new(0, StudioConfig.HoverHeight, 0)
                         tweenToCFrame(waitPos, function()
                             return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
                         end)
