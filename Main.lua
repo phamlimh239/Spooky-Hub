@@ -1610,17 +1610,19 @@ local StudioConfig = {
 }
 
 -- ==========================================
--- BỘ ĐIỀU KHIỂN DI CHUYỂN & VẬT LÝ CHỐNG VĂNG (HEARTBEAT STEPPER)
+-- BỘ ĐIỀU KHIỂN DI CHUYỂN TWEEN + BODYVELOCITY (CHỐNG GIẬT & CHỐNG VĂNG)
 -- ==========================================
-local MoveController = {
-    Active = false,
-    Goal = nil,
-    UseCruiseAltitude = true,
-}
+local activeFarmTween = nil
+local activeTweenGoal = nil
+local isFlightJumpHeld = false
 
 local function stopActiveMovement()
-    MoveController.Active = false
-    MoveController.Goal = nil
+    if activeFarmTween then
+        pcall(function() activeFarmTween:Cancel() end)
+        activeFarmTween = nil
+    end
+    activeTweenGoal = nil
+
     local char = LocalPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1637,10 +1639,9 @@ local function stopActiveMovement()
     end
 end
 
--- Giữ ổn định vận tốc & chống rơi khi đang di chuyển tự động
-local function ensureFarmPhysics(char, hrp, hum)
-    if not (char and hrp and hum) then return end
-    hum.PlatformStand = true
+-- Giữ nhân vật lơ lửng ổn định bằng BodyVelocity = 0 (không bật PlatformStand khi farm để tránh xung đột script game)
+local function ensureFarmStabilizer(hrp)
+    if not hrp then return end
     pcall(function()
         hrp.AssemblyLinearVelocity = Vector3.zero
         hrp.AssemblyAngularVelocity = Vector3.zero
@@ -1656,61 +1657,52 @@ local function ensureFarmPhysics(char, hrp, hum)
     end
 end
 
--- Vòng lặp di chuyển mượt theo từng khung hình (không dùng TweenService để tránh văng tọa độ)
-bindConnection("FarmMoverLoop", RunService.Heartbeat:Connect(function(dt)
-    if not isCurrentSession() then return end
-    if not MoveController.Active or not MoveController.Goal then return end
-
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not (char and hrp and hum and hum.Health > 0) then
-        MoveController.Active = false
-        return
-    end
-
-    ensureFarmPhysics(char, hrp, hum)
-
-    local targetPos = MoveController.Goal
-    local currentPos = hrp.Position
-    local flatDelta = Vector3.new(targetPos.X - currentPos.X, 0, targetPos.Z - currentPos.Z)
-    local flatDist = flatDelta.Magnitude
-
-    -- Tính điểm trung gian: giữ độ cao hành trình an toàn khi bay đường dài qua biển/núi
-    local effectiveGoal = targetPos
-    if MoveController.UseCruiseAltitude and flatDist > 85 then
-        local cruiseY = math.max(targetPos.Y + 35, 115)
-        if targetPos.Y < -500 then
-            -- Khu vực ngầm (Submerged Island)
-            cruiseY = targetPos.Y + 25
-        end
-        effectiveGoal = Vector3.new(targetPos.X, cruiseY, targetPos.Z)
-    end
-
-    local delta = effectiveGoal - currentPos
-    local dist = delta.Magnitude
-    local speed = math.clamp(StudioConfig.MoveSpeed or 280, 50, 450)
-    local step = speed * math.clamp(dt, 1/240, 0.1)
-
-    if dist <= math.max(step, 4) then
-        hrp.CFrame = CFrame.new(effectiveGoal)
-        if effectiveGoal == targetPos then
-            MoveController.Active = false
-        end
-    else
-        local nextPos = currentPos + delta.Unit * step
-        hrp.CFrame = CFrame.new(nextPos)
-    end
-end))
-
-local function moveToPosition(targetPos, useCruise)
+-- Bay thẳng tới tọa độ mục tiêu bằng một Tween tuyến tính duy nhất (chỉ tạo lại khi đích đổi > 18 studs)
+local function moveToPosition(targetPos, _useCruise)
     if typeof(targetPos) == "CFrame" then
         targetPos = targetPos.Position
     end
     if not targetPos then return end
-    MoveController.Goal = targetPos
-    MoveController.UseCruiseAltitude = (useCruise ~= false)
-    MoveController.Active = true
+
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    ensureFarmStabilizer(hrp)
+
+    local dist = (hrp.Position - targetPos).Magnitude
+    if dist <= 16 then
+        if activeFarmTween then
+            pcall(function() activeFarmTween:Cancel() end)
+            activeFarmTween = nil
+        end
+        activeTweenGoal = nil
+        hrp.CFrame = CFrame.new(targetPos)
+        return
+    end
+
+    -- Nếu đang bay tới đúng đích này rồi thì giữ nguyên Tween để không bị giật/lệch quỹ đạo
+    if activeFarmTween and activeFarmTween.PlaybackState == Enum.PlaybackState.Playing and activeTweenGoal then
+        if (activeTweenGoal - targetPos).Magnitude <= 18 then
+            return
+        end
+    end
+
+    if activeFarmTween then
+        pcall(function() activeFarmTween:Cancel() end)
+        activeFarmTween = nil
+    end
+
+    activeTweenGoal = targetPos
+    local speed = math.clamp(StudioConfig.MoveSpeed or 280, 60, 420)
+    local duration = math.max(0.06, dist / speed)
+
+    activeFarmTween = TweenService:Create(
+        hrp,
+        TweenInfo.new(duration, Enum.EasingStyle.Linear),
+        { CFrame = CFrame.new(targetPos) }
+    )
+    activeFarmTween:Play()
 end
 
 -- ==========================================
@@ -1790,7 +1782,7 @@ local QuestDatabase = {
         { min = 1350, max = 1374, mob = "Arctic Warrior",    qName = "FrostQuest",        qLv = 1, qPos = CFrame.new(5667, 26, -6486),   mPos = CFrame.new(5966, 77, -6248) },
         { min = 1375, max = 1424, mob = "Snow Lurker",       qName = "FrostQuest",        qLv = 2, qPos = CFrame.new(5667, 26, -6486),   mPos = CFrame.new(5407, 69, -6880) },
         { min = 1425, max = 1449, mob = "Sea Soldier",       qName = "ForgottenQuest",    qLv = 1, qPos = CFrame.new(-3054, 235, -10142),mPos = CFrame.new(-3028, 64, -9775) },
-        { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, qPos = CFrame.new(-3054, 235, -10142),mPos = CFrame.new(-3352, 285, -10534) },
+        { min = 1450, max = 9999, mob = "Water Fighter",     qName = "ForgottenQuest",    qLv = 2, qPos = CFrame.new(-3054, 235, -10142),mPos = CFrame.new(-3265, 298, -10545) },
     },
     [3] = {
         { min = 1500, max = 1524, mob = "Pirate Millionaire",    qName = "PiratePortQuest",     qLv = 1, qPos = CFrame.new(-290, 42, 5581),    mPos = CFrame.new(-245, 47, 5584) },
@@ -1831,13 +1823,13 @@ local QuestDatabase = {
         { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16341, 88, 1127) },
         { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16521, 106, 1488) },
         { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16850, 108, 1620) },
-        -- Submerged Island (Lv. 2600 - 2800 Max Grind, Update 30 Cap 3000)
-        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11019, -1988, 10050) },
-        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11106, -1988, 10220) },
-        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(10699, -1988, 9995),  mPos = CFrame.new(10750, -1988, 10350) },
-        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, qPos = CFrame.new(10699, -1988, 9995),  mPos = CFrame.new(10880, -1988, 10520) },
-        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, qPos = CFrame.new(10720, -1988, 10680), mPos = CFrame.new(10920, -1988, 10850) },
-        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, qPos = CFrame.new(10720, -1988, 10680), mPos = CFrame.new(11120, -1988, 11020) },
+        -- Submerged Island (Lv. 2600 - 2800 Max Grind, Update 30 Cap 3000 - Tọa độ chuẩn 12/2026)
+        { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(10655, -2018, 9254),  mPos = CFrame.new(11019, -2146, 9342) },
+        { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(10655, -2018, 9254),  mPos = CFrame.new(10808, -2030, 9364) },
+        { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(10882, -2086, 10034), mPos = CFrame.new(10750, -2086, 10280) },
+        { min = 2675, max = 2699, mob = "Ocean Prophet",         qName = "SubmergedQuest2",     qLv = 2, qPos = CFrame.new(10882, -2086, 10034), mPos = CFrame.new(11020, -2086, 10180) },
+        { min = 2700, max = 2724, mob = "High Disciple",         qName = "SubmergedQuest3",     qLv = 1, qPos = CFrame.new(10720, -2086, 10680), mPos = CFrame.new(10920, -2086, 10850) },
+        { min = 2725, max = 9999, mob = "Grand Devotee",         qName = "SubmergedQuest3",     qLv = 2, qPos = CFrame.new(10720, -2086, 10680), mPos = CFrame.new(11120, -2086, 11020) },
     }
 }
 
@@ -1876,15 +1868,14 @@ local WaypointsBySea = {
         ["Haunted Castle"]    = CFrame.new(-9515, 164, 5786),
         ["Sea of Treats"]     = CFrame.new(-2122, 53, -10185),
         ["Tiki Outpost"]      = CFrame.new(-16547, 61, -173),
-        ["Submerged Island"]  = CFrame.new(10705, -1988, 9995),
+        ["Submerged Island"]  = CFrame.new(10655, -2018, 9254),
     }
 }
 
 -- ==========================================
--- BỘ NHẬN DIỆN BÃI QUÁI & NPC TỪNG SEA TỰ ĐỘNG
+-- BỘ DÒ VỊ TRÍ BÃI QUÁI & NPC CỐ ĐỊNH THEO SEA (CHỐNG ĐẢO CHIỀU BAY)
 -- ==========================================
 
--- Chuẩn hóa tên quái: bỏ hậu tố "[Lv. 123]" để khớp chính xác tên gốc
 local function cleanMobName(rawName)
     if type(rawName) ~= "string" then return "" end
     local stripped = string.gsub(rawName, "%s*%[Lv%.%s*%d+%]%s*$", "")
@@ -1893,8 +1884,14 @@ local function cleanMobName(rawName)
     return stripped
 end
 
--- Quét toàn bộ điểm spawn thực tế của bãi quái trong workspace._WorldOrigin.EnemySpawns (sắp xếp gần nhất trước)
-local function getMobCampData(mobName, fallbackCFrame, referencePos)
+-- Lưu cố định danh sách điểm spawn của từng loại quái để không bị xáo trộn thứ tự khi nhân vật đang bay
+local MobSpawnCache = {}
+
+local function getMobCampData(mobName, fallbackCFrame)
+    if MobSpawnCache[mobName] and #MobSpawnCache[mobName].spawns > 0 then
+        return MobSpawnCache[mobName].center, MobSpawnCache[mobName].spawns
+    end
+
     local points = {}
     local worldOrigin = workspace:FindFirstChild("_WorldOrigin")
     local enemySpawns = worldOrigin and worldOrigin:FindFirstChild("EnemySpawns")
@@ -1909,7 +1906,8 @@ local function getMobCampData(mobName, fallbackCFrame, referencePos)
                     local pp = sp.PrimaryPart or sp:FindFirstChildWhichIsA("BasePart")
                     if pp then cf = pp.CFrame end
                 end
-                if cf then
+                -- Chỉ lấy các điểm spawn nằm trong bán kính 550 studs quanh bãi chính (loại bỏ điểm trùng ở đảo khác)
+                if cf and (cf.Position - fallbackCFrame.Position).Magnitude <= 550 then
                     table.insert(points, cf)
                 end
             end
@@ -1920,17 +1918,21 @@ local function getMobCampData(mobName, fallbackCFrame, referencePos)
         return fallbackCFrame, { fallbackCFrame }
     end
 
-    if referencePos then
-        table.sort(points, function(a, b)
-            return (a.Position - referencePos).Magnitude < (b.Position - referencePos).Magnitude
-        end)
-    end
+    -- Sắp xếp cố định 1 lần duy nhất theo khoảng cách từ tâm bãi quái (mPos)
+    table.sort(points, function(a, b)
+        return (a.Position - fallbackCFrame.Position).Magnitude < (b.Position - fallbackCFrame.Position).Magnitude
+    end)
 
     local sum = Vector3.zero
     for _, cf in ipairs(points) do
         sum = sum + cf.Position
     end
     local centerCF = CFrame.new(sum / #points)
+
+    MobSpawnCache[mobName] = {
+        center = centerCF,
+        spawns = points,
+    }
     return centerCF, points
 end
 
@@ -2017,7 +2019,6 @@ local function getQuestForCurrentLevel()
         lv = LocalPlayer.Data.Level.Value
     end)
 
-    -- Nếu đang tạm chuyển sang TikiQuest3 do chưa mở khóa Submerged Island
     if CurrentSea == 3 and lv >= 2600 and os.clock() < submergedFallbackUntil then
         for _, q in ipairs(list) do
             if q.qName == "TikiQuest3" and q.qLv == 2 then
@@ -2059,7 +2060,6 @@ local function handleSubmergedIslandAccess(hrp, questInfo)
         return false
     end
     if hrp.Position.Y < -500 then
-        -- Đã ở dưới Submerged Island
         submergedAttemptStart = 0
         return false
     end
@@ -2068,7 +2068,6 @@ local function handleSubmergedIslandAccess(hrp, questInfo)
         submergedAttemptStart = os.clock()
     end
 
-    -- Nếu thử gọi tàu ngầm quá 4 giây mà vẫn ở trên mặt biển -> tự chuyển về Tiki Outpost (Skull Slayer)
     if os.clock() - submergedAttemptStart > 4.0 then
         submergedAttemptStart = 0
         submergedFallbackUntil = os.clock() + 180
@@ -2182,7 +2181,7 @@ local function updateNoClipLoop()
     end
 end
 
--- 5. Flight (Bay tự do 3D mượt trên cả Mobile Thumbstick & PC WASD/Space/Ctrl)
+-- 5. Flight (Bay tự do 3D mượt trên Mobile & PC, giữ thẳng người & nhận nút nhảy cảm ứng)
 local cachedControlModule = nil
 local function getControlModule()
     if cachedControlModule then return cachedControlModule end
@@ -2199,6 +2198,8 @@ end
 
 local function setFlight(enabled)
     disconnectConnection("Flight")
+    disconnectConnection("FlightJump")
+    isFlightJumpHeld = false
     updateNoClipLoop()
 
     local char = LocalPlayer.Character
@@ -2214,16 +2215,24 @@ local function setFlight(enabled)
                 hrp.AssemblyAngularVelocity = Vector3.zero
             end)
         end
-        if hum and not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"]) then
+        if hum then
             hum.PlatformStand = false
         end
         return
     end
 
-    -- Tắt FarmLevel/AutoQuest nếu đang bật để tránh xung đột điều khiển
     if FeatureStates["FarmLevel"] then setFeatureState("FarmLevel", false, true) end
     if FeatureStates["AutoQuest"] then setFeatureState("AutoQuest", false, true) end
     stopActiveMovement()
+
+    bindConnection("FlightJump", UserInputService.JumpRequest:Connect(function()
+        if FeatureStates["Flight"] then
+            isFlightJumpHeld = true
+            task.delay(0.22, function()
+                isFlightJumpHeld = false
+            end)
+        end
+    end))
 
     bindConnection("Flight", RunService.RenderStepped:Connect(function()
         if not FeatureStates["Flight"] then return end
@@ -2233,7 +2242,6 @@ local function setFlight(enabled)
         local cam = workspace.CurrentCamera
         if not (root and h and cam) then return end
 
-        -- Ép lại PlatformStand mỗi khung hình vì Blox Fruits tự reset trạng thái này
         h.PlatformStand = true
         pcall(function()
             root.AssemblyLinearVelocity = Vector3.zero
@@ -2259,9 +2267,13 @@ local function setFlight(enabled)
             bg.Parent = root
         end
 
-        bg.CFrame = cam.CFrame
+        -- Giữ nhân vật thẳng đứng theo hướng nhìn ngang của Camera (không chúi đầu)
+        local flatLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+        if flatLook.Magnitude > 0.01 then
+            bg.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook.Unit)
+        end
 
-        -- Đọc vector điều khiển từ ControlModule (hỗ trợ cả cần cảm ứng Mobile lẫn bàn phím PC)
+        -- Đọc hướng từ cần điều khiển cảm ứng Mobile hoặc bàn phím PC
         local moveVec = Vector3.zero
         local cm = getControlModule()
         if cm and cm.GetMoveVector then
@@ -2271,7 +2283,6 @@ local function setFlight(enabled)
             end
         end
 
-        -- Dự phòng phím PC nếu ControlModule trả về 0
         if moveVec.Magnitude < 0.01 and not UserInputService:GetFocusedTextBox() then
             local x, z = 0, 0
             if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then z = z - 1 end
@@ -2281,16 +2292,14 @@ local function setFlight(enabled)
             moveVec = Vector3.new(x, 0, z)
         end
 
-        -- Nâng/hạ độ cao trực tiếp (Space / Nút nhảy Mobile hoặc LeftControl)
         local vertical = 0
-        if h.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        if isFlightJumpHeld or h.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space) then
             vertical = vertical + 1
         end
         if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then
             vertical = vertical - 1
         end
 
-        -- Trong ControlModule của Roblox: -Z là tiến tới trước, +X là sang phải
         local forward = -moveVec.Z
         local right = moveVec.X
         local wishDir = (cam.CFrame.LookVector * forward) + (cam.CFrame.RightVector * right) + Vector3.new(0, vertical, 0)
@@ -2393,9 +2402,10 @@ task.spawn(function()
     end
 end)
 
--- 7B. Vòng lặp Farm Level (Update 30 - 12/2026) ổn định tuyệt đối
+-- 7B. Vòng lặp Farm Level (Update 30 - 12/2026) khóa mục tiêu & bãi quái cố định
+local lockedMob = nil
 local patrolIndex = 1
-local lastPatrolStep = 0
+local arrivedAtPatrolAt = 0
 local lastLoggedMob = ""
 local lastQuestCall = 0
 
@@ -2421,7 +2431,7 @@ task.spawn(function()
             end
 
             if isFarming then
-                ensureFarmPhysics(char, hrp, hum)
+                ensureFarmStabilizer(hrp)
 
                 local questInfo = getQuestForCurrentLevel()
                 local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
@@ -2434,6 +2444,7 @@ task.spawn(function()
                     local qTitle = container and container:FindFirstChild("QuestTitle")
                     local titleLbl = qTitle and qTitle:FindFirstChild("Title")
                     if titleLbl and titleLbl.Text ~= "" and not string.find(titleLbl.Text, questInfo.mob, 1, true) then
+                        lockedMob = nil
                         stopActiveMovement()
                         pcall(function()
                             ReplicatedStorage.Remotes.CommF_:InvokeServer("AbandonQuest")
@@ -2453,7 +2464,9 @@ task.spawn(function()
 
                 if lastLoggedMob ~= questInfo.mob then
                     lastLoggedMob = questInfo.mob
+                    lockedMob = nil
                     patrolIndex = 1
+                    arrivedAtPatrolAt = 0
                     if _G.Spooky_Log then
                         _G.Spooky_Log(string.format("[Sea %d] Farm: %s", CurrentSea, questInfo.mob))
                     end
@@ -2466,15 +2479,20 @@ task.spawn(function()
                 end
 
                 if questGui and not hasActiveQuest then
-                    -- Bước 1: Bay tới đúng NPC giao nhiệm vụ và nhận Quest
+                    -- Bước 1: Bay thẳng tới NPC giao nhiệm vụ và nhận Quest
+                    lockedMob = nil
                     local npcCF = resolveQuestNpcCFrame(questInfo)
                     local npcStandPos = npcCF.Position + Vector3.new(0, 4, 0)
                     local distToNpc = (hrp.Position - npcStandPos).Magnitude
 
                     if distToNpc > 14 then
-                        moveToPosition(npcStandPos, true)
+                        moveToPosition(npcStandPos)
                     else
-                        MoveController.Active = false
+                        if activeFarmTween then
+                            pcall(function() activeFarmTween:Cancel() end)
+                            activeFarmTween = nil
+                        end
+                        activeTweenGoal = nil
                         hrp.CFrame = CFrame.new(npcStandPos)
                         if os.clock() - lastQuestCall >= 0.8 then
                             lastQuestCall = os.clock()
@@ -2484,45 +2502,59 @@ task.spawn(function()
                         end
                     end
                 else
-                    -- Bước 2: Đã nhận nhiệm vụ -> Tìm quái trong bãi quái tương ứng của Sea hiện tại
+                    -- Bước 2: Đã nhận nhiệm vụ -> Khóa mục tiêu và đánh tại bãi quái
                     equipChosenWeapon(char)
-                    local campCenter, campSpawns = getMobCampData(questInfo.mob, questInfo.mPos, hrp.Position)
-                    local targetMob, shortest = nil, math.huge
+                    local campCenter, campSpawns = getMobCampData(questInfo.mob, questInfo.mPos)
                     local enemies = workspace:FindFirstChild("Enemies")
 
-                    if enemies then
+                    -- Kiểm tra mục tiêu đang khóa còn sống và đúng loại không
+                    if lockedMob then
+                        local lHrp = lockedMob:FindFirstChild("HumanoidRootPart")
+                        local lHum = lockedMob:FindFirstChildOfClass("Humanoid")
+                        if not (lockedMob.Parent and lHrp and lHum and lHum.Health > 0 and cleanMobName(lockedMob.Name) == questInfo.mob) then
+                            lockedMob = nil
+                        end
+                    end
+
+                    -- Nếu chưa khóa mục tiêu nào, tìm quái gần nhất trong bãi
+                    if not lockedMob and enemies then
+                        local shortest = math.huge
                         for _, mob in ipairs(enemies:GetChildren()) do
                             local mHrp = mob:FindFirstChild("HumanoidRootPart")
                             local mHum = mob:FindFirstChildOfClass("Humanoid")
-                            if mHrp and mHum and mHum.Health > 0 then
-                                if cleanMobName(mob.Name) == questInfo.mob then
-                                    local d = (hrp.Position - mHrp.Position).Magnitude
-                                    if d < shortest then
-                                        shortest = d
-                                        targetMob = mob
-                                    end
+                            if mHrp and mHum and mHum.Health > 0 and cleanMobName(mob.Name) == questInfo.mob then
+                                local d = (hrp.Position - mHrp.Position).Magnitude
+                                if d < shortest then
+                                    shortest = d
+                                    lockedMob = mob
                                 end
                             end
                         end
                     end
 
-                    if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
-                        local tHrp = targetMob.HumanoidRootPart
+                    if lockedMob and lockedMob:FindFirstChild("HumanoidRootPart") then
+                        local tHrp = lockedMob.HumanoidRootPart
+                        arrivedAtPatrolAt = 0
 
-                        -- Bring Targets: gom quái cùng tên lại 1 điểm khi nhân vật đã tiếp cận bãi quái
-                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - tHrp.Position).Magnitude <= 140 then
+                        -- Bring Targets: gom quái cùng loại về vị trí mục tiêu đang khóa
+                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - tHrp.Position).Magnitude <= 125 then
                             pcall(function()
                                 if sethiddenproperty then
                                     sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
                                 end
                             end)
+                            pcall(function()
+                                tHrp.AssemblyLinearVelocity = Vector3.zero
+                                tHrp.CanCollide = false
+                            end)
                             for _, mob in ipairs(enemies:GetChildren()) do
-                                if mob ~= targetMob and cleanMobName(mob.Name) == questInfo.mob then
+                                if mob ~= lockedMob and cleanMobName(mob.Name) == questInfo.mob then
                                     local mHrp = mob:FindFirstChild("HumanoidRootPart")
                                     local mHum = mob:FindFirstChildOfClass("Humanoid")
-                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 220 then
+                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 200 then
                                         mHrp.CFrame = tHrp.CFrame
                                         mHrp.CanCollide = false
+                                        mHrp.AssemblyLinearVelocity = Vector3.zero
                                         mHrp.Size = Vector3.new(60, 60, 60)
                                     end
                                 end
@@ -2533,19 +2565,21 @@ task.spawn(function()
                         local distToHover = (hrp.Position - hoverPos).Magnitude
 
                         if distToHover <= 16 then
-                            -- Khóa chặt tọa độ phía trên đầu quái, không để trôi/xoay
-                            MoveController.Active = false
+                            if activeFarmTween then
+                                pcall(function() activeFarmTween:Cancel() end)
+                                activeFarmTween = nil
+                            end
+                            activeTweenGoal = nil
                             hrp.CFrame = CFrame.new(hoverPos)
                         else
-                            moveToPosition(hoverPos, true)
+                            moveToPosition(hoverPos)
                         end
 
-                        -- Đánh thường nếu không bật FastAttack
                         if not FeatureStates["FastAttack"] and distToHover <= math.max(22, StudioConfig.AttackRange) then
                             performAttack(char)
                         end
                     else
-                        -- Bước 3: Chưa thấy quái sống -> Tuần tra lần lượt từng điểm spawn trong bãi quái
+                        -- Bước 3: Chưa thấy quái sống -> Bay tới tâm/điểm spawn cố định của bãi và đợi hồi sinh
                         local targetSpawnCF = campCenter
                         if #campSpawns > 0 then
                             if patrolIndex > #campSpawns then patrolIndex = 1 end
@@ -2556,23 +2590,28 @@ task.spawn(function()
                         local distToWait = (hrp.Position - waitPos).Magnitude
 
                         if distToWait <= 16 then
-                            MoveController.Active = false
+                            if activeFarmTween then
+                                pcall(function() activeFarmTween:Cancel() end)
+                                activeFarmTween = nil
+                            end
+                            activeTweenGoal = nil
                             hrp.CFrame = CFrame.new(waitPos)
-                            if #campSpawns > 1 and os.clock() - lastPatrolStep >= 1.8 then
-                                lastPatrolStep = os.clock()
+
+                            if arrivedAtPatrolAt == 0 then
+                                arrivedAtPatrolAt = os.clock()
+                            elseif #campSpawns > 1 and os.clock() - arrivedAtPatrolAt >= 1.6 then
+                                arrivedAtPatrolAt = 0
                                 patrolIndex = (patrolIndex % #campSpawns) + 1
                             end
                         else
-                            moveToPosition(waitPos, true)
+                            arrivedAtPatrolAt = 0
+                            moveToPosition(waitPos)
                         end
                     end
                 end
             else
-                if MoveController.Active then
+                if activeFarmTween or hrp:FindFirstChild("FarmHoverBV") then
                     stopActiveMovement()
-                else
-                    local bv = hrp:FindFirstChild("FarmHoverBV")
-                    if bv then bv:Destroy() end
                 end
             end
         end
