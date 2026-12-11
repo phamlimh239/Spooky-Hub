@@ -1618,7 +1618,7 @@ function BF.EnsureHaki()
     end
 end
 
-function BF.AttackTarget(enemyModel)
+function BF.AttackTarget(enemyModel, extraTargets)
     BF.EquipWeapon()
     BF.EnsureHaki()
     pcall(function()
@@ -1633,38 +1633,69 @@ function BF.AttackTarget(enemyModel)
                 local regHit = net:FindFirstChild("RE/RegisterHit")
                 local head = enemyModel:FindFirstChild("Head") or enemyModel:FindFirstChild("HumanoidRootPart")
                 if regAtk and regHit and head then
+                    local hitList = { { enemyModel, head } }
+                    if extraTargets then
+                        for _, mob in ipairs(extraTargets) do
+                            if mob ~= enemyModel and mob.Parent then
+                                local mHead = mob:FindFirstChild("Head") or mob:FindFirstChild("HumanoidRootPart")
+                                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                                if mHead and mHum and mHum.Health > 0 then
+                                    table.insert(hitList, { mob, mHead })
+                                end
+                            end
+                        end
+                    end
                     regAtk:FireServer(0)
-                    regHit:FireServer(head, { { enemyModel, head } })
+                    regHit:FireServer(head, hitList)
                 end
             end
         end)
     end
 end
 
-function BF.BringEnemiesAround(anchorPos, filterName)
-    if not FeatureStates["BringMobs"] then return end
+function BF.BringEnemiesAround(anchorPos, filterNameOrList)
+    if not FeatureStates["BringMobs"] then return {} end
     local enemies = Workspace:FindFirstChild("Enemies")
-    if not enemies then return end
+    if not enemies then return {}
     pcall(function()
         if sethiddenproperty then
             sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
         end
     end)
+
+    local function matchMob(name)
+        if not filterNameOrList then return true end
+        if type(filterNameOrList) == "table" then
+            for _, item in ipairs(filterNameOrList) do
+                if name == item or string.find(name, item, 1, true) then
+                    return true
+                end
+            end
+            return false
+        end
+        return name == filterNameOrList or string.find(name, filterNameOrList, 1, true) ~= nil
+    end
+
+    local grouped = {}
     for _, mob in ipairs(enemies:GetChildren()) do
-        if mob:IsA("Model") and (not filterName or mob.Name == filterName or string.find(mob.Name, filterName, 1, true)) then
+        if mob:IsA("Model") and matchMob(mob.Name) then
             local hrp = mob:FindFirstChild("HumanoidRootPart")
             local hum = mob:FindFirstChildOfClass("Humanoid")
-            if hrp and hum and hum.Health > 0 and (hrp.Position - anchorPos).Magnitude <= 300 then
+            if hrp and hum and hum.Health > 0 and (hrp.Position - anchorPos).Magnitude <= 320 then
                 hrp.CFrame = CFrame.new(anchorPos)
+                hrp.Velocity = Vector3.zero
+                hrp.RotVelocity = Vector3.zero
                 hrp.CanCollide = false
                 hum.WalkSpeed = 0
                 hum.JumpPower = 0
                 if hum:FindFirstChild("Animator") then
                     pcall(function() hum.Animator:Destroy() end)
                 end
+                table.insert(grouped, mob)
             end
         end
     end
+    return grouped
 end
 
 function BF.CheckSafeMode()
@@ -1749,11 +1780,13 @@ BF.BoneData = {
     QuestNPC  = CFrame.new(-9479.2168, 141.215088, 5566.09277),
     DeathKing = CFrame.new(-9515.75, 142.13, 5537.58),
     SpotIndex = 1,
+    LockedTarget = nil,
+    ClusterAnchor = nil,
     PatrolSpots = {
-        CFrame.new(-9503.388671875, 172.139892578125, 6143.0634765625),
         CFrame.new(-8763.0, 165.0, 6159.0),
-        CFrame.new(-10150.0, 141.0, 5950.0),
-        CFrame.new(-9550.0, 172.0, 6550.0),
+        CFrame.new(-10155.0, 165.0, 5955.0),
+        CFrame.new(-9505.0, 195.0, 6145.0),
+        CFrame.new(-9565.0, 165.0, 6585.0),
     }
 }
 
@@ -1766,11 +1799,13 @@ BF.KataData = {
     DripMama  = CFrame.new(-2151.0, 38.0, -12403.0),
     DimensionPos = CFrame.new(-2151.5, 70.0, -12403.5),
     SpotIndex = 1,
+    LockedTarget = nil,
+    ClusterAnchor = nil,
     PatrolSpots = {
-        CFrame.new(-2374.0, 55.0, -12125.0),
-        CFrame.new(-1650.0, 55.0, -12300.0),
+        CFrame.new(-2374.0, 65.0, -12125.0),
+        CFrame.new(-1625.0, 65.0, -12295.0),
         CFrame.new(-2077.0, 70.0, -12165.0),
-        CFrame.new(-1927.916, 55.0, -12842.539),
+        CFrame.new(-1928.0, 65.0, -12843.0),
     }
 }
 
@@ -1783,52 +1818,116 @@ function BF.IsNameInList(name, list)
     return false
 end
 
-function BF.RunBoneFarm()
+function BF.IsMobAlive(mob)
+    if not mob or not mob.Parent then return false end
+    local hum = mob:FindFirstChildOfClass("Humanoid")
+    local mHrp = mob:FindFirstChild("HumanoidRootPart")
+    return hum ~= nil and hum.Health > 0 and mHrp ~= nil
+end
+
+function BF.HorizDist(posA, posB)
+    local dx = posA.X - posB.X
+    local dz = posA.Z - posB.Z
+    return math.sqrt(dx * dx + dz * dz)
+end
+
+function BF.GetAliveMobsInList(list, refPos, maxRadius)
+    local result = {}
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if not enemies then return result end
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if BF.IsMobAlive(mob) and BF.IsNameInList(mob.Name, list) then
+            if not refPos or not maxRadius or (mob.HumanoidRootPart.Position - refPos).Magnitude <= maxRadius then
+                table.insert(result, mob)
+            end
+        end
+    end
+    return result
+end
+
+function BF.RunSpotClearFarm(farmState, questName, questLvl, questNPC, labelTag)
     local _, hrp = BF.GetChar()
     if not hrp then return end
 
+    -- 1. Nhận Quest nếu bật AutoQuest
     if FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
         local questUI = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
         if not (questUI and questUI.Visible) then
-            if (hrp.Position - BF.BoneData.QuestNPC.Position).Magnitude > 15 then
-                BF.TweenTo(BF.BoneData.QuestNPC)
+            farmState.LockedTarget = nil
+            farmState.ClusterAnchor = nil
+            if (hrp.Position - questNPC.Position).Magnitude > 15 then
+                BF.TweenTo(questNPC)
                 return
             else
-                BF.InvokeCommF("StartQuest", "HauntedQuest2", 1)
+                BF.InvokeCommF("StartQuest", questName, questLvl)
             end
         end
     end
 
-    local targetMob = nil
-    local enemies = Workspace:FindFirstChild("Enemies")
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            local hum = mob:FindFirstChildOfClass("Humanoid")
-            local mHrp = mob:FindFirstChild("HumanoidRootPart")
-            if hum and hum.Health > 0 and mHrp and BF.IsNameInList(mob.Name, BF.BoneData.Mobs) then
-                targetMob = mob
-                break
+    local spots = farmState.PatrolSpots
+    local curSpot = spots[farmState.SpotIndex] or farmState.CenterPos
+
+    -- 2. Kiểm tra nếu đang khóa mục tiêu hoặc bãi hiện tại vẫn còn quái sống -> BẮT BUỘC GIẾT HẾT MỚI CHUYỂN BÃI
+    if not BF.IsMobAlive(farmState.LockedTarget) then
+        farmState.LockedTarget = nil
+        local checkCenter = farmState.ClusterAnchor or curSpot.Position
+        local remainingAtSpot = BF.GetAliveMobsInList(farmState.Mobs, checkCenter, 260)
+        if #remainingAtSpot > 0 then
+            table.sort(remainingAtSpot, function(a, b)
+                return (a.HumanoidRootPart.Position - hrp.Position).Magnitude < (b.HumanoidRootPart.Position - hrp.Position).Magnitude
+            end)
+            farmState.LockedTarget = remainingAtSpot[1]
+            if not farmState.ClusterAnchor then
+                farmState.ClusterAnchor = farmState.LockedTarget.HumanoidRootPart.Position
             end
+        else
+            farmState.ClusterAnchor = nil
         end
     end
 
-    if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
-        local mHrp = targetMob.HumanoidRootPart
-        BF.TweenTo(mHrp.CFrame * CFrame.new(0, ConfigValues.FarmDistance or 18, 0))
-        if FeatureStates["BringMobs"] then
-            for _, mobName in ipairs(BF.BoneData.Mobs) do
-                BF.BringEnemiesAround(mHrp.Position, mobName)
+    -- 3. Nếu đang có quái ở bãi -> Gom chặt về ClusterAnchor và đánh cho đến khi chết sạch
+    if BF.IsMobAlive(farmState.LockedTarget) then
+        local targetMob = farmState.LockedTarget
+        local anchor = farmState.ClusterAnchor or targetMob.HumanoidRootPart.Position
+        farmState.ClusterAnchor = anchor
+
+        local farmY = ConfigValues.FarmDistance or 18
+        BF.TweenTo(CFrame.new(anchor + Vector3.new(0, farmY, 0), anchor))
+        local packedMobs = BF.BringEnemiesAround(anchor, farmState.Mobs)
+        BF.AttackTarget(targetMob, packedMobs)
+        return
+    end
+
+    -- 4. Bãi hiện tại không còn quái sống -> Di chuyển sang bãi tiếp theo ngay lập tức nếu ở đây chưa spawn
+    local hDist = BF.HorizDist(hrp.Position, curSpot.Position)
+    if hDist <= 38 then
+        local aliveHere = BF.GetAliveMobsInList(farmState.Mobs, curSpot.Position, 260)
+        if #aliveHere > 0 then
+            farmState.LockedTarget = aliveHere[1]
+            farmState.ClusterAnchor = aliveHere[1].HumanoidRootPart.Position
+        else
+            farmState.SpotIndex = (farmState.SpotIndex % #spots) + 1
+            farmState.ClusterAnchor = nil
+            local nextSpot = spots[farmState.SpotIndex]
+            if _G.Spooky_Log then
+                _G.Spooky_Log(string.format("[%s] Bai %d chua spawn -> Sang bai %d", labelTag, ((farmState.SpotIndex - 2) % #spots) + 1, farmState.SpotIndex))
             end
+            BF.TweenTo(nextSpot)
         end
-        BF.AttackTarget(targetMob)
     else
-        local spot = BF.BoneData.PatrolSpots[BF.BoneData.SpotIndex] or BF.BoneData.CenterPos
-        if (hrp.Position - spot.Position).Magnitude < 22 then
-            BF.BoneData.SpotIndex = (BF.BoneData.SpotIndex % #BF.BoneData.PatrolSpots) + 1
-            spot = BF.BoneData.PatrolSpots[BF.BoneData.SpotIndex]
+        -- Nếu trên đường bay ngang qua bãi khác mà thấy quái đang sống ngay gần (< 130 studs), dừng đánh luôn
+        local nearbyWhileMoving = BF.GetAliveMobsInList(farmState.Mobs, hrp.Position, 130)
+        if #nearbyWhileMoving > 0 then
+            farmState.LockedTarget = nearbyWhileMoving[1]
+            farmState.ClusterAnchor = nearbyWhileMoving[1].HumanoidRootPart.Position
+            return
         end
-        BF.TweenTo(spot)
+        BF.TweenTo(curSpot)
     end
+end
+
+function BF.RunBoneFarm()
+    BF.RunSpotClearFarm(BF.BoneData, "HauntedQuest2", 1, BF.BoneData.QuestNPC, "BONE")
 end
 
 function BF.RunKatakuriFarm()
@@ -1840,23 +1939,10 @@ function BF.RunKatakuriFarm()
         BF.InvokeCommF("CakePrinceSpawner")
     end
 
-    local enemies = Workspace:FindFirstChild("Enemies")
-    local repStorage = ReplicatedStorage
-
     -- Ưu tiên 1: Săn Boss Cake Prince hoặc Dough King khi xuất hiện
-    local targetBoss = nil
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            local hum = mob:FindFirstChildOfClass("Humanoid")
-            local mHrp = mob:FindFirstChild("HumanoidRootPart")
-            if hum and hum.Health > 0 and mHrp and BF.IsNameInList(mob.Name, BF.KataData.Bosses) then
-                targetBoss = mob
-                break
-            end
-        end
-    end
-
-    if targetBoss and targetBoss:FindFirstChild("HumanoidRootPart") then
+    local aliveBosses = BF.GetAliveMobsInList(BF.KataData.Bosses)
+    if #aliveBosses > 0 then
+        local targetBoss = aliveBosses[1]
         local bHrp = targetBoss.HumanoidRootPart
         BF.TweenTo(bHrp.CFrame * CFrame.new(0, ConfigValues.FarmDistance or 18, 0))
         BF.AttackTarget(targetBoss)
@@ -1864,7 +1950,7 @@ function BF.RunKatakuriFarm()
     end
 
     for _, bossName in ipairs(BF.KataData.Bosses) do
-        local repBoss = repStorage:FindFirstChild(bossName)
+        local repBoss = ReplicatedStorage:FindFirstChild(bossName)
         if repBoss and repBoss:FindFirstChild("HumanoidRootPart") then
             BF.TweenTo(repBoss.HumanoidRootPart.CFrame * CFrame.new(0, 25, 0))
             return
@@ -1881,49 +1967,8 @@ function BF.RunKatakuriFarm()
         return
     end
 
-    -- Ưu tiên 2: Nhận Quest Cake Land nếu bật AutoQuest
-    if FeatureStates["AutoQuest"] and not FeatureStates["AutoQuestBypass"] then
-        local questUI = PlayerGui:FindFirstChild("Main") and PlayerGui.Main:FindFirstChild("Quest")
-        if not (questUI and questUI.Visible) then
-            if (hrp.Position - BF.KataData.QuestNPC2.Position).Magnitude > 15 then
-                BF.TweenTo(BF.KataData.QuestNPC2)
-                return
-            else
-                BF.InvokeCommF("StartQuest", "CakeQuest2", 1)
-            end
-        end
-    end
-
-    -- Ưu tiên 3: Farm 4 loại quái Cake Land để tích đủ 500 kills gọi Kata
-    local targetMob = nil
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            local hum = mob:FindFirstChildOfClass("Humanoid")
-            local mHrp = mob:FindFirstChild("HumanoidRootPart")
-            if hum and hum.Health > 0 and mHrp and BF.IsNameInList(mob.Name, BF.KataData.Mobs) then
-                targetMob = mob
-                break
-            end
-        end
-    end
-
-    if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
-        local mHrp = targetMob.HumanoidRootPart
-        BF.TweenTo(mHrp.CFrame * CFrame.new(0, ConfigValues.FarmDistance or 18, 0))
-        if FeatureStates["BringMobs"] then
-            for _, mobName in ipairs(BF.KataData.Mobs) do
-                BF.BringEnemiesAround(mHrp.Position, mobName)
-            end
-        end
-        BF.AttackTarget(targetMob)
-    else
-        local spot = BF.KataData.PatrolSpots[BF.KataData.SpotIndex] or BF.KataData.CenterPos
-        if (hrp.Position - spot.Position).Magnitude < 22 then
-            BF.KataData.SpotIndex = (BF.KataData.SpotIndex % #BF.KataData.PatrolSpots) + 1
-            spot = BF.KataData.PatrolSpots[BF.KataData.SpotIndex]
-        end
-        BF.TweenTo(spot)
-    end
+    -- Ưu tiên 2: Đánh sạch từng bãi quái Cake Land, bãi nào chưa spawn thì sang bãi khác
+    BF.RunSpotClearFarm(BF.KataData, "CakeQuest2", 1, BF.KataData.QuestNPC2, "KATA")
 end
 
 -- ============================================================================
@@ -2506,7 +2551,7 @@ do
     waterPad.CanCollide = false
     waterPad.Parent = Workspace
 
-    -- Stepped Loop: NoClip, Movement Modifiers, Fly, Water Walk
+    -- Stepped Loop: NoClip, Movement Modifiers, Fly, Water Walk & Giữ quái gom chặt
     registerConnection(RunService.Stepped:Connect(function()
         if not isCurrentSession() then
             pcall(function() waterPad:Destroy() end)
@@ -2524,6 +2569,15 @@ do
                 if part:IsA("BasePart") and part.CanCollide then
                     part.CanCollide = false
                 end
+            end
+        end
+
+        -- Giữ chặt quái Bone/Kata tại đúng tâm gom để không bị văng ra khi đánh
+        if FeatureStates["BringMobs"] then
+            if FeatureStates["AutoFarmBone"] and BF.BoneData.ClusterAnchor and BF.IsMobAlive(BF.BoneData.LockedTarget) then
+                BF.BringEnemiesAround(BF.BoneData.ClusterAnchor, BF.BoneData.Mobs)
+            elseif FeatureStates["AutoFarmKatakuri"] and BF.KataData.ClusterAnchor and BF.IsMobAlive(BF.KataData.LockedTarget) then
+                BF.BringEnemiesAround(BF.KataData.ClusterAnchor, BF.KataData.Mobs)
             end
         end
 
@@ -2718,8 +2772,8 @@ do
                             local mHrp = targetMob.HumanoidRootPart
                             local offsetCF = mHrp.CFrame * CFrame.new(0, ConfigValues.FarmDistance or 18, 0)
                             BF.TweenTo(offsetCF)
-                            BF.BringEnemiesAround(mHrp.Position, q.mob)
-                            BF.AttackTarget(targetMob)
+                            local packed = BF.BringEnemiesAround(mHrp.Position, q.mob)
+                            BF.AttackTarget(targetMob, packed)
                         else
                             BF.TweenTo(q.fPos)
                         end
@@ -2746,8 +2800,8 @@ do
                         end
                         if bestMob then
                             BF.TweenTo(bestMob.HumanoidRootPart.CFrame * CFrame.new(0, ConfigValues.FarmDistance or 18, 0))
-                            BF.BringEnemiesAround(bestMob.HumanoidRootPart.Position)
-                            BF.AttackTarget(bestMob)
+                            local packed = BF.BringEnemiesAround(bestMob.HumanoidRootPart.Position)
+                            BF.AttackTarget(bestMob, packed)
                         end
                     end
                 elseif FeatureStates["AutoFarmBoss"] or FeatureStates["AutoFarmAllBosses"] then
@@ -2783,8 +2837,8 @@ do
                             if hum and hum.Health > 0 and mHrp then
                                 foundRaidMob = true
                                 BF.TweenTo(mHrp.CFrame * CFrame.new(0, 18, 0))
-                                BF.BringEnemiesAround(mHrp.Position)
-                                BF.AttackTarget(mob)
+                                local packed = BF.BringEnemiesAround(mHrp.Position)
+                                BF.AttackTarget(mob, packed)
                                 break
                             end
                         end
