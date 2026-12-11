@@ -1610,12 +1610,14 @@ local StudioConfig = {
 }
 
 local activeTween = nil
+local currentTweenGoal = nil
 
 local function stopActiveTween()
     if activeTween then
         pcall(function() activeTween:Cancel() end)
         activeTween = nil
     end
+    currentTweenGoal = nil
 end
 
 local function tweenToCFrame(targetCFrame, stopConditionFn)
@@ -1624,13 +1626,14 @@ local function tweenToCFrame(targetCFrame, stopConditionFn)
     if not hrp or not targetCFrame then return end
 
     local dist = (hrp.Position - targetCFrame.Position).Magnitude
-    if dist <= 12 then
+    if dist <= 14 then
         stopActiveTween()
         hrp.CFrame = targetCFrame
         return
     end
 
     stopActiveTween()
+    currentTweenGoal = targetCFrame.Position
     local duration = math.max(0.05, dist / math.max(50, StudioConfig.MoveSpeed))
     activeTween = TweenService:Create(
         hrp,
@@ -1653,7 +1656,7 @@ local function tweenToCFrame(targetCFrame, stopConditionFn)
 end
 
 -- ==========================================
--- DỮ LIỆU SEA, NHIỆM VỤ (12/2026 - MAX 2800) & TỌA ĐỘ ĐẢO
+-- DỮ LIỆU SEA, NHIỆM VỤ (12/2026 - MAX 2950) & TỌA ĐỘ ĐẢO
 -- ==========================================
 local CurrentSea = 1
 if game.PlaceId == 4442272183 then
@@ -1770,7 +1773,7 @@ local QuestDatabase = {
         { min = 2525, max = 2549, mob = "Isle Champion",         qName = "TikiQuest2",          qLv = 2, qPos = CFrame.new(-16539, 55, 1051),  mPos = CFrame.new(-16341, 88, 1127) },
         { min = 2550, max = 2574, mob = "Serpent Hunter",        qName = "TikiQuest3",          qLv = 1, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16521, 106, 1488) },
         { min = 2575, max = 2599, mob = "Skull Slayer",          qName = "TikiQuest3",          qLv = 2, qPos = CFrame.new(-16661, 105, 1576), mPos = CFrame.new(-16850, 108, 1620) },
-        -- Submerged Island (Lv. 2600 - 2800 Max Grind 12/2026)
+        -- Submerged Island (Lv. 2600 - 2950+ 12/2026)
         { min = 2600, max = 2624, mob = "Reef Bandit",           qName = "SubmergedQuest1",     qLv = 1, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11019, -1988, 10050) },
         { min = 2625, max = 2649, mob = "Coral Pirate",          qName = "SubmergedQuest1",     qLv = 2, qPos = CFrame.new(10705, -1988, 9995),  mPos = CFrame.new(11106, -1988, 10220) },
         { min = 2650, max = 2674, mob = "Sea Chanter",           qName = "SubmergedQuest2",     qLv = 1, qPos = CFrame.new(10699, -1988, 9995),  mPos = CFrame.new(10750, -1988, 10350) },
@@ -1873,7 +1876,6 @@ local function getMobCampData(mobName, fallbackCFrame)
         return fallbackCFrame, { fallbackCFrame }
     end
 
-    -- Tính tâm bãi quái (Centroid) từ các điểm spawn tìm được
     local sum = Vector3.zero
     for _, cf in ipairs(points) do
         sum = sum + cf.Position
@@ -1882,30 +1884,79 @@ local function getMobCampData(mobName, fallbackCFrame)
     return centerCF, points
 end
 
--- Tự động tìm vị trí NPC giao nhiệm vụ trực tiếp trong workspace.NPCs / ReplicatedStorage.NPCs
-local function resolveQuestNpcCFrame(questInfo)
-    local folders = { workspace:FindFirstChild("NPCs"), ReplicatedStorage:FindFirstChild("NPCs") }
-    local bestCF = questInfo.qPos
-    local bestDist = 220
+-- Tìm chính xác NPC giao nhiệm vụ theo tên quest (qName) hoặc tên NPC, tránh bắt nhầm NPC lạ
+local QuestNpcNames = {
+    BanditQuest1        = "Bandit Quest Giver",
+    JungleQuest         = "Adventurer",
+    BuggyQuest1         = "Pirate Adventurer",
+    DesertQuest         = "Desert Adventurer",
+    SnowQuest           = "Villager",
+    MarineQuest2        = "Marine",
+    SkyQuest            = "Sky Adventurer",
+    PrisonerQuest       = "Jail Keeper",
+    ColosseumQuest      = "Colosseum Quest Giver",
+    MagmaQuest          = "The Mayor",
+    FishmanQuest        = "King Neptune",
+    SkyExp1Quest        = "Mole",
+    SkyExp2Quest        = "Sky Quest Giver 2",
+    FountainQuest       = "Freezeburg Quest Giver",
+    Area1Quest          = "Area 1 Quest Giver",
+    Area2Quest          = "Area 2 Quest Giver",
+    MarineQuest3        = "Marine Quest Giver",
+    ZombieQuest         = "Graveyard Quest Giver",
+    SnowMountainQuest   = "Snow Quest Giver",
+    IceSideQuest        = "Ice Quest Giver",
+    FireSideQuest       = "Fire Quest Giver",
+    ShipQuest1          = "Rear Admiral",
+    ShipQuest2          = "High-rank Officer",
+    FrostQuest          = "Frost Quest Giver",
+    ForgottenQuest      = "Forgotten Quest Giver",
+    PiratePortQuest     = "Pirate Port Quest Giver",
+    AmazonQuest         = "Dragon Crew Quest Giver",
+    AmazonQuest2        = "Hydra Town Quest Giver",
+    MarineTreeIsland    = "Marine Tree Quest Giver",
+    DeepForestIsland3   = "Deep Forest Quest Giver",
+    DeepForestIsland    = "Turtle Adventure Quest Giver",
+    DeepForestIsland2   = "Muskets Quest Giver",
+    HauntedQuest1       = "Haunted Castle Quest Giver 1",
+    HauntedQuest2       = "Haunted Castle Quest Giver 2",
+    NutsIslandQuest     = "Peanut Quest Giver",
+    IceCreamIslandQuest = "Ice Cream Quest Giver",
+    CakeQuest1          = "Cake Quest Giver 1",
+    CakeQuest2          = "Cake Quest Giver 2",
+    ChocQuest1          = "Chocolate Quest Giver 1",
+    ChocQuest2          = "Chocolate Quest Giver 2",
+    CandyQuest1         = "Candy Cane Quest Giver",
+    TikiQuest1          = "Tiki Quest Giver 1",
+    TikiQuest2          = "Tiki Quest Giver 2",
+    TikiQuest3          = "Tiki Quest Giver 3",
+    SubmergedQuest1     = "Submerged Quest Giver 1",
+    SubmergedQuest2     = "Submerged Quest Giver 2",
+    SubmergedQuest3     = "Submerged Quest Giver 3",
+}
 
+local function resolveQuestNpcCFrame(questInfo)
+    local expectedNpc = QuestNpcNames[questInfo.qName]
+    if not expectedNpc then
+        return questInfo.qPos
+    end
+
+    local folders = { workspace:FindFirstChild("NPCs"), ReplicatedStorage:FindFirstChild("NPCs") }
     for _, folder in ipairs(folders) do
         if folder then
-            for _, npc in ipairs(folder:GetChildren()) do
+            local npc = folder:FindFirstChild(expectedNpc)
+            if npc then
                 local nHrp = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
-                if nHrp then
-                    local d = (nHrp.Position - questInfo.qPos.Position).Magnitude
-                    if d < bestDist then
-                        bestDist = d
-                        bestCF = nHrp.CFrame
-                    end
+                if nHrp and (nHrp.Position - questInfo.qPos.Position).Magnitude <= 300 then
+                    return nHrp.CFrame
                 end
             end
         end
     end
-    return bestCF
+    return questInfo.qPos
 end
 
--- Tự động đọc tên quái từ bảng nhiệm vụ đang nhận trên UI (hỗ trợ cả khi bật lẻ AutoQuest)
+-- Tự động đọc tên quái từ bảng nhiệm vụ đang nhận trên UI
 local function parseActiveQuestMobFromGui(questGui)
     if not (questGui and questGui.Visible) then return nil end
     local container = questGui:FindFirstChild("Container")
@@ -2179,10 +2230,11 @@ task.spawn(function()
     end
 end)
 
--- 7B. Vòng lặp Farm Level (1 - 2800) nhận diện bãi quái từng Sea tự động
+-- 7B. Vòng lặp Farm Level (1 - 2950+) ổn định tọa độ & tránh bay lung tung
 local patrolIndex = 1
 local lastPatrolStep = 0
 local lastLoggedMob = ""
+local lastQuestCall = 0
 
 task.spawn(function()
     while task.wait(0.15) do
@@ -2193,19 +2245,18 @@ task.spawn(function()
         local hum = char and char:FindFirstChildOfClass("Humanoid")
 
         if char and hrp and hum and hum.Health > 0 then
-            -- Auto Buff độc lập (tự bật Haki kể cả khi không bật Farm)
+            -- Auto Buff độc lập
             if FeatureStates["AutoBuff"] then
                 triggerBusoHaki(char)
             end
 
             local isFarming = FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"]
 
-            -- Auto Action độc lập khi không bật FarmLevel/AutoQuest và không bật FastAttack
+            -- Auto Action độc lập
             if FeatureStates["AutoAction"] and not isFarming and not FeatureStates["FastAttack"] then
                 performAttack(char)
             end
 
-            -- Farm Level & Auto Quest chính
             if isFarming then
                 local bv = hrp:FindFirstChild("FarmHoverBV")
                 if not bv then
@@ -2220,7 +2271,7 @@ task.spawn(function()
                 local mainGui = LocalPlayer.PlayerGui:FindFirstChild("Main")
                 local questGui = mainGui and mainGui:FindFirstChild("Quest")
 
-                -- Tự động hủy nhiệm vụ cũ nếu FarmLevel đang bật và nhân vật đã lên cấp vượt bậc nhiệm vụ hiện tại
+                -- Tự động hủy nhiệm vụ cũ nếu FarmLevel bật và đã lên cấp vượt mốc nhiệm vụ hiện tại
                 if questGui and questGui.Visible and FeatureStates["FarmLevel"] then
                     local container = questGui:FindFirstChild("Container")
                     local qTitle = container and container:FindFirstChild("QuestTitle")
@@ -2235,7 +2286,7 @@ task.spawn(function()
                     end
                 end
 
-                -- Nếu đang có nhiệm vụ sẵn trên màn hình, đồng bộ đúng dữ liệu quái của nhiệm vụ đó
+                -- Đồng bộ nhiệm vụ đang nhận trên UI nếu có
                 if questGui and questGui.Visible then
                     local activeGuiQuest = parseActiveQuestMobFromGui(questGui)
                     if activeGuiQuest then
@@ -2251,25 +2302,37 @@ task.spawn(function()
                     end
                 end
 
-                -- Kiểm tra đường xuống Submerged Island nếu ở Sea 3 và Lv >= 2600
                 ensureSubmergedAccess(hrp, questInfo.qPos.Position.Y)
 
                 if questGui and not questGui.Visible then
-                    -- Bay tới vị trí NPC nhận nhiệm vụ (tự khớp vị trí NPC thực tế nếu đã stream)
+                    -- Nhận nhiệm vụ: chỉ gọi Tween mới nếu chưa bay tới đúng đích NPC (tránh reset Tween liên tục gây giật/bay lệch)
                     local npcCF = resolveQuestNpcCFrame(questInfo)
-                    if (hrp.Position - npcCF.Position).Magnitude > 16 then
-                        tweenToCFrame(npcCF, function()
-                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
-                        end)
+                    local npcHoverCF = npcCF * CFrame.new(0, 4, 0)
+                    local distToNpc = (hrp.Position - npcHoverCF.Position).Magnitude
+
+                    if distToNpc > 16 then
+                        local isMovingToNpc = activeTween
+                            and activeTween.PlaybackState == Enum.PlaybackState.Playing
+                            and currentTweenGoal
+                            and (currentTweenGoal - npcHoverCF.Position).Magnitude <= 5
+
+                        if not isMovingToNpc then
+                            tweenToCFrame(npcHoverCF, function()
+                                return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
+                            end)
+                        end
                     else
                         stopActiveTween()
-                        pcall(function()
-                            ReplicatedStorage.Remotes.CommF_:InvokeServer("StartQuest", questInfo.qName, questInfo.qLv)
-                        end)
-                        task.wait(0.35)
+                        hrp.CFrame = npcHoverCF
+                        if os.clock() - lastQuestCall >= 0.8 then
+                            lastQuestCall = os.clock()
+                            pcall(function()
+                                ReplicatedStorage.Remotes.CommF_:InvokeServer("StartQuest", questInfo.qName, questInfo.qLv)
+                            end)
+                        end
                     end
                 else
-                    -- Tìm quái tại bãi quái tương ứng trong Sea hiện tại
+                    -- Đang trong nhiệm vụ: tìm quái tại bãi tương ứng trong Sea hiện tại
                     equipChosenWeapon(char)
                     local campCenter, campSpawns = getMobCampData(questInfo.mob, questInfo.mPos)
                     local targetMob, shortest = nil, math.huge
@@ -2294,18 +2357,18 @@ task.spawn(function()
                     if targetMob and targetMob:FindFirstChild("HumanoidRootPart") then
                         local tHrp = targetMob.HumanoidRootPart
 
-                        -- Bring Targets: gom toàn bộ quái cùng bãi lại 1 điểm
-                        if FeatureStates["BringTargets"] and enemies then
+                        -- Bring Targets: gom quái cùng tên lại 1 điểm (chỉ kéo khi nhân vật đã áp sát bãi quái để tránh lỗi mạng làm văng tọa độ)
+                        if FeatureStates["BringTargets"] and enemies and (hrp.Position - tHrp.Position).Magnitude <= 140 then
                             pcall(function()
                                 if sethiddenproperty then
                                     sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
                                 end
                             end)
                             for _, mob in ipairs(enemies:GetChildren()) do
-                                if cleanMobName(mob.Name) == questInfo.mob then
+                                if mob ~= targetMob and cleanMobName(mob.Name) == questInfo.mob then
                                     local mHrp = mob:FindFirstChild("HumanoidRootPart")
                                     local mHum = mob:FindFirstChildOfClass("Humanoid")
-                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 300 then
+                                    if mHrp and mHum and mHum.Health > 0 and (mHrp.Position - tHrp.Position).Magnitude <= 220 then
                                         mHrp.CFrame = tHrp.CFrame
                                         mHrp.CanCollide = false
                                         mHrp.Size = Vector3.new(60, 60, 60)
@@ -2314,30 +2377,59 @@ task.spawn(function()
                             end
                         end
 
-                        local hoverPos = tHrp.CFrame * CFrame.new(0, StudioConfig.HoverHeight, 0) * CFrame.Angles(math.rad(-90), 0, 0)
-                        tweenToCFrame(hoverPos, function()
-                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
-                        end)
+                        -- Giữ vị trí lơ lửng cố định trên đầu quái (dùng tọa độ Position thuần, không nhân góc xoay của quái để tránh xoay vòng theo quái)
+                        local hoverPos = CFrame.new(tHrp.Position + Vector3.new(0, StudioConfig.HoverHeight, 0))
+                        local distToHover = (hrp.Position - hoverPos.Position).Magnitude
 
-                        -- Nếu không bật FastAttack thì dùng đòn đánh thường khi đã bay tới tầm
-                        if not FeatureStates["FastAttack"] and (hrp.Position - hoverPos.Position).Magnitude <= math.max(20, StudioConfig.AttackRange) then
+                        if distToHover <= 16 then
+                            stopActiveTween()
+                            hrp.CFrame = hoverPos
+                        else
+                            local isMovingToMob = activeTween
+                                and activeTween.PlaybackState == Enum.PlaybackState.Playing
+                                and currentTweenGoal
+                                and (currentTweenGoal - hoverPos.Position).Magnitude <= 12
+
+                            if not isMovingToMob then
+                                tweenToCFrame(hoverPos, function()
+                                    return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
+                                end)
+                            end
+                        end
+
+                        -- Đánh thường nếu không bật FastAttack
+                        if not FeatureStates["FastAttack"] and distToHover <= math.max(20, StudioConfig.AttackRange) then
                             performAttack(char)
                         end
                     else
-                        -- Chưa thấy quái sống: lần lượt quét qua các điểm spawn thực tế trong bãi quái (EnemySpawns) để kích hoạt stream/respawn
+                        -- Chưa thấy quái sống: tuần tra ổn định qua từng điểm spawn trong bãi quái (chỉ đổi điểm khi đã bay tới nơi)
                         local targetSpawnCF = campCenter
                         if #campSpawns > 0 then
-                            if os.clock() - lastPatrolStep > 2.2 then
-                                lastPatrolStep = os.clock()
-                                patrolIndex = (patrolIndex % #campSpawns) + 1
-                            end
                             targetSpawnCF = campSpawns[patrolIndex] or campCenter
                         end
 
-                        local waitPos = targetSpawnCF * CFrame.new(0, StudioConfig.HoverHeight, 0)
-                        tweenToCFrame(waitPos, function()
-                            return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
-                        end)
+                        local waitPos = CFrame.new(targetSpawnCF.Position + Vector3.new(0, StudioConfig.HoverHeight, 0))
+                        local distToWait = (hrp.Position - waitPos.Position).Magnitude
+
+                        if distToWait <= 18 then
+                            stopActiveTween()
+                            hrp.CFrame = waitPos
+                            if #campSpawns > 1 and os.clock() - lastPatrolStep >= 2.0 then
+                                lastPatrolStep = os.clock()
+                                patrolIndex = (patrolIndex % #campSpawns) + 1
+                            end
+                        else
+                            local isMovingToWait = activeTween
+                                and activeTween.PlaybackState == Enum.PlaybackState.Playing
+                                and currentTweenGoal
+                                and (currentTweenGoal - waitPos.Position).Magnitude <= 8
+
+                            if not isMovingToWait then
+                                tweenToCFrame(waitPos, function()
+                                    return not (FeatureStates["FarmLevel"] or FeatureStates["AutoQuest"])
+                                end)
+                            end
+                        end
                     end
                 end
             else
@@ -2605,7 +2697,7 @@ end
 do
     local mainTab = createPageBuilder("Main_Page")
 
-    mainTab:addCard("Combat & Farm (Lv.1 - 2800)", function(c)
+    mainTab:addCard("Combat & Farm (Lv.1 - 2950+)", function(c)
         c:rowFull(function(parent, size, pos)
             return createCycleButton(parent, "Weapon", { "Melee", "Sword", "Fruit" }, 1, size, pos, function(choice)
                 StudioConfig.Weapon = choice
